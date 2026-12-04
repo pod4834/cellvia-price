@@ -6,797 +6,335 @@
     <title>商品価格表 (VIABLE Category Navigation)</title>
     <!-- 카카오(다음) 한국 우편번호 검색 API 스크립트 -->
     <script src="https://t1.daumcdn.net/mapjsapi/bundle/postcode/prod/postcode.v2.js"></script>
+    <!-- 발주서 PDF 변환 라이브러리 (html2canvas + jsPDF) -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+    <!-- 발주서 정식 Excel(.xlsx) 시트 생성 라이브러리 (ExcelJS) -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/exceljs/4.4.0/exceljs.min.js"></script>
     <style>
         /* CSS Reset & Base Styles */
-        *, *::before, *::after {
-            box-sizing: border-box;
-            margin: 0;
-            padding: 0;
-            border: 0 solid #e5e7eb;
-        }
-        html {
-            width: 100%;
-            line-height: 1.5;
-            -webkit-text-size-adjust: 100%;
-        }
+        *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; border: 0 solid #e5e7eb; }
+        html { width: 100%; line-height: 1.5; -webkit-text-size-adjust: 100%; }
         body {
-            width: 100%;
-            max-width: 100%;
-            overflow-x: hidden;
+            width: 100%; max-width: 100%; overflow-x: hidden;
             font-family: 'Noto Sans JP', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-            background-color: #f8fafc;
-            color: #1e293b;
-            padding-right: 40px;
+            background-color: #f8fafc; color: #1e293b; padding-right: 40px;
         }
-        img {
-            display: block;
-            max-width: 100%;
-            height: auto;
-        }
-        button, select, input, textarea {
-            font-family: inherit;
-            font-size: 100%;
-            line-height: inherit;
-            color: inherit;
-            background-color: transparent;
-        }
-        button {
-            cursor: pointer;
-        }
-        table {
-            border-collapse: collapse;
-            border-color: inherit;
-        }
+        img { display: block; max-width: 100%; height: auto; }
+        button, select, input, textarea { font-family: inherit; font-size: 100%; line-height: inherit; color: inherit; background-color: transparent; }
+        button { cursor: pointer; }
+        table { border-collapse: collapse; border-color: inherit; }
 
-        /* 화면에서는 인쇄 전용 컨테이너를 숨김 */
-        #printCategoryContainer {
-            display: none;
-        }
+        #printCategoryContainer { display: none; }
+        .print-only-text { display: none; }
 
-        /* 화면에서는 인쇄용 텍스트 미러를 숨김 */
-        .print-only-text {
-            display: none;
-        }
-
-        /* 페이지네이션(14개 단위 페이지 이동) 스타일 */
+        /* 페이지네이션(14개 단위 페이지 이동) */
         .pagination-wrap {
-            display: flex;
-            flex-wrap: wrap;
-            align-items: center;
-            justify-content: center;
-            gap: 6px;
-            margin-top: 20px;
-            padding-top: 12px;
-            border-top: 1px solid #e2e8f0;
-            user-select: none;
+            display: flex; flex-wrap: wrap; align-items: center; justify-content: center;
+            gap: 6px; margin-top: 20px; padding-top: 12px; border-top: 1px solid #e2e8f0; user-select: none;
         }
         .page-btn {
-            min-width: 34px;
-            height: 34px;
-            padding: 0 10px;
-            border-radius: 8px;
-            font-size: 12px;
-            font-weight: 700;
-            border: 1px solid #cbd5e1;
-            background-color: #ffffff;
-            color: #334155;
-            display: inline-flex;
-            align-items: center;
-            justify-content: center;
-            transition: all 0.15s ease;
+            min-width: 34px; height: 34px; padding: 0 10px; border-radius: 8px;
+            font-size: 12px; font-weight: 700; border: 1px solid #cbd5e1;
+            background-color: #ffffff; color: #334155;
+            display: inline-flex; align-items: center; justify-content: center; transition: all 0.15s ease;
         }
-        .page-btn:hover:not(:disabled) {
-            border-color: #0A192F;
-            background-color: #f1f5f9;
-            color: #0A192F;
-        }
-        .page-btn.active {
-            background-color: #0A192F !important;
-            color: #D4AF37 !important;
-            border-color: #0A192F !important;
-            box-shadow: 0 2px 5px rgba(10, 25, 47, 0.2);
-        }
-        .page-btn:disabled {
-            opacity: 0.4;
-            cursor: not-allowed;
-        }
-        .page-info-badge {
-            font-size: 11px;
-            font-weight: 600;
-            color: #64748b;
-            margin-left: 6px;
-        }
+        .page-btn:hover:not(:disabled) { border-color: #0A192F; background-color: #f1f5f9; color: #0A192F; }
+        .page-btn.active { background-color: #0A192F !important; color: #D4AF37 !important; border-color: #0A192F !important; box-shadow: 0 2px 5px rgba(10, 25, 47, 0.2); }
+        .page-btn:disabled { opacity: 0.4; cursor: not-allowed; }
+        .page-info-badge { font-size: 11px; font-weight: 600; color: #64748b; margin-left: 6px; }
 
         /* Order Form Input Styles */
-        .order-input {
-            width: 100%;
-            height: 100%;
-            border: none;
-            outline: none;
-            background: transparent;
-            padding: 2px 3px;
-            font-size: 11px;
-        }
-        .order-input:focus {
-            background-color: #fef9c3;
-        }
-        input[type=number]::-webkit-inner-spin-button,
-        input[type=number]::-webkit-outer-spin-button {
-            -webkit-appearance: none;
-            margin: 0;
-        }
-        input[type=number] {
-            -moz-appearance: textfield;
-        }
+        .order-input { width: 100%; height: 100%; border: none; outline: none; background: transparent; padding: 2px 3px; font-size: 11px; }
+        .order-input:focus { background-color: #fef9c3; }
+        input[type=number]::-webkit-inner-spin-button, input[type=number]::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
+        input[type=number] { -moz-appearance: textfield; }
 
         /* Order Form Header Layout */
-        .order-header-wrap {
-            border-bottom: 1px solid #e5e7eb;
-            padding-bottom: 10px;
-            margin-bottom: 12px;
-            width: 100%;
-            overflow: hidden;
-        }
-        .order-header-top {
-            display: flex;
-            align-items: center;
-            justify-content: space-between;
-            gap: 6px;
-            margin-bottom: 8px;
-            width: 100%;
-        }
-        .order-title-group {
-            min-width: 0;
-            flex: 1 1 auto;
-        }
-        .order-btn-group {
-            display: flex;
-            align-items: center;
-            gap: 6px;
-            flex-shrink: 0;
-        }
+        .order-header-wrap { border-bottom: 1px solid #e5e7eb; padding-bottom: 10px; margin-bottom: 12px; width: 100%; overflow: hidden; }
+        .order-header-top { display: flex; align-items: center; justify-content: space-between; gap: 6px; margin-bottom: 8px; width: 100%; }
+        .order-title-group { min-width: 0; flex: 1 1 auto; }
+        .order-btn-group { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
         .order-reset-btn {
-            font-size: 10px;
-            font-weight: 700;
-            letter-spacing: 0.4px;
-            background-color: #f1f5f9;
-            color: #475569;
-            padding: 5px 10px;
-            border-radius: 5px;
-            border: 1px solid #cbd5e1;
-            transition: all 0.15s ease;
-            white-space: nowrap;
-            flex-shrink: 0;
-            line-height: 1.2;
+            font-size: 10px; font-weight: 700; letter-spacing: 0.4px;
+            background-color: #f1f5f9; color: #475569; padding: 5px 10px;
+            border-radius: 5px; border: 1px solid #cbd5e1; transition: all 0.15s ease; white-space: nowrap; flex-shrink: 0; line-height: 1.2;
         }
-        .order-reset-btn:hover {
-            background-color: #e2e8f0;
-            color: #0f172a;
-        }
-        .order-reset-btn:active {
-            transform: scale(0.95);
-        }
+        .order-reset-btn:hover { background-color: #e2e8f0; color: #0f172a; }
+        .order-reset-btn:active { transform: scale(0.95); }
 
-        /* 하단 업로드 버튼 그룹 */
-        .bottom-upload-group {
-            display: flex;
-            flex-wrap: wrap;
-            align-items: center;
-            justify-content: flex-end;
-            gap: 8px;
-            margin-top: 12px;
+        /* 하단 발주서 파일 저장 바 (PDF / Excel / 텍스트 저장 전용) */
+        .order-save-bar {
+            display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+            gap: 10px; margin-top: 14px; padding: 10px 12px;
+            background-color: #f8fafc; border: 1px solid #cbd5e1; border-radius: 10px;
         }
-        .order-upload-btn {
-            font-size: 11px;
-            font-weight: 700;
-            letter-spacing: 0.4px;
-            background-color: #0A192F;
-            color: #D4AF37;
-            padding: 9px 16px;
-            border-radius: 8px;
-            border: 1px solid #0A192F;
-            transition: all 0.15s ease;
-            white-space: nowrap;
-            display: inline-flex;
-            align-items: center;
-            justify-content: center;
-            gap: 6px;
-            box-shadow: 0 2px 5px rgba(10, 25, 47, 0.2);
+        .order-save-label {
+            font-size: 11px; font-weight: 700; color: #07162c;
+            display: inline-flex; align-items: center; gap: 5px; white-space: nowrap;
         }
-        .order-upload-btn:hover {
-            background-color: #122b50;
+        .order-save-btns {
+            display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px;
         }
-        .order-upload-btn:active,
-        .order-gdrive-btn:active {
-            transform: scale(0.98);
+        .order-download-btn {
+            font-size: 11.5px; font-weight: 700; height: 36px; padding: 0 14px;
+            border-radius: 8px; transition: all 0.15s ease; white-space: nowrap;
+            display: inline-flex; align-items: center; justify-content: center; gap: 6px;
         }
-        .order-gdrive-btn {
-            font-size: 11px;
-            font-weight: 700;
-            letter-spacing: 0.4px;
-            background-color: #1a73e8;
-            color: #ffffff;
-            padding: 9px 16px;
-            border-radius: 8px;
-            border: 1px solid #1557b0;
-            transition: all 0.15s ease;
-            white-space: nowrap;
-            display: inline-flex;
-            align-items: center;
-            justify-content: center;
-            gap: 6px;
-            box-shadow: 0 2px 5px rgba(26, 115, 232, 0.25);
+        .order-download-btn.pdf-dl {
+            background-color: #0A192F; color: #D4AF37; border: 1px solid #0A192F;
+            box-shadow: 0 2px 5px rgba(10, 25, 47, 0.18);
         }
-        .order-gdrive-btn:hover {
-            background-color: #1557b0;
+        .order-download-btn.pdf-dl:hover { background-color: #122b50; }
+        .order-download-btn.excel-dl {
+            background-color: #166534; color: #ffffff; border: 1px solid #14532d;
+            box-shadow: 0 2px 5px rgba(22, 101, 52, 0.18);
         }
-        .order-upload-btn:disabled,
-        .order-gdrive-btn:disabled {
-            opacity: 0.6;
-            cursor: not-allowed;
+        .order-download-btn.excel-dl:hover { background-color: #14532d; }
+        .order-download-btn.txt-dl {
+            background-color: #ffffff; color: #0f172a; border: 1px solid #cbd5e1;
         }
+        .order-download-btn.txt-dl:hover { border-color: #0369a1; color: #0369a1; background-color: #f0f9ff; }
+        .order-download-btn:active { transform: scale(0.98); }
+        .order-download-btn:disabled { opacity: 0.6; cursor: not-allowed; }
         @media (max-width: 640px) {
-            .bottom-upload-group {
-                flex-direction: column;
-                align-items: stretch;
-            }
-            .order-upload-btn,
-            .order-gdrive-btn {
-                width: 100%;
-            }
+            .order-save-bar { flex-direction: column; align-items: stretch; gap: 8px; }
+            .order-save-btns { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; width: 100%; }
+            .order-download-btn { width: 100%; padding: 0 6px; font-size: 10.5px; }
         }
 
         .order-header-desc {
-            font-size: 11px;
-            color: #4b5563;
-            background-color: #f8fafc;
-            border-left: 3px solid #D4AF37;
-            padding: 6px 10px;
-            border-radius: 0 6px 6px 0;
-            line-height: 1.5;
-            width: 100%;
-            word-break: keep-all;
-            overflow-wrap: break-word;
+            font-size: 11px; color: #4b5563; background-color: #f8fafc;
+            border-left: 3px solid #D4AF37; padding: 6px 10px; border-radius: 0 6px 6px 0;
+            line-height: 1.5; width: 100%; word-break: keep-all; overflow-wrap: break-word;
         }
 
-        /* 우편번호 검색 버튼 스타일 */
+        /* 우편번호 검색 버튼 및 모달 */
         .kr-postcode-btn {
-            font-size: 10.5px;
-            font-weight: 700;
-            background-color: #f8fafc;
-            color: #07162c;
-            padding: 4px 10px;
-            border-radius: 6px;
-            border: 1px solid #cbd5e1;
-            display: inline-flex;
-            align-items: center;
-            gap: 5px;
-            transition: all 0.15s ease;
-            white-space: nowrap;
+            font-size: 10.5px; font-weight: 700; background-color: #f8fafc; color: #07162c;
+            padding: 4px 10px; border-radius: 6px; border: 1px solid #cbd5e1;
+            display: inline-flex; align-items: center; gap: 5px; transition: all 0.15s ease; white-space: nowrap;
         }
-        .kr-postcode-btn:hover {
-            background-color: #0A192F;
-            color: #D4AF37;
-            border-color: #0A192F;
-        }
-        .kr-postcode-btn:active {
-            transform: scale(0.96);
-        }
+        .kr-postcode-btn:hover { background-color: #0A192F; color: #D4AF37; border-color: #0A192F; }
+        .kr-postcode-btn:active { transform: scale(0.96); }
 
-        /* 일본·한국 통합 우편번호 검색 모달 스타일 */
         .postcode-modal-card {
-            background-color: #ffffff;
-            border-radius: 16px;
-            width: 100%;
-            max-width: 530px;
-            padding: 22px 20px 20px;
-            box-shadow: 0 20px 40px rgba(0, 0, 0, 0.28);
-            position: relative;
-            transform: scale(0.95);
-            transition: transform 0.2s ease;
-            border: 1px solid #e2e8f0;
-            text-align: left;
+            background-color: #ffffff; border-radius: 16px; width: 100%; max-width: 530px;
+            padding: 22px 20px 20px; box-shadow: 0 20px 40px rgba(0, 0, 0, 0.28);
+            position: relative; transform: scale(0.95); transition: transform 0.2s ease; border: 1px solid #e2e8f0; text-align: left;
         }
-        .upload-modal-overlay.active .postcode-modal-card {
-            transform: scale(1);
-        }
-        .postcode-tabs {
-            display: grid;
-            grid-template-columns: repeat(2, 1fr);
-            gap: 8px;
-            margin: 14px 0;
-            background-color: #f1f5f9;
-            padding: 5px;
-            border-radius: 10px;
-        }
-        .postcode-tab-btn {
-            padding: 9px 10px;
-            border-radius: 7px;
-            font-size: 12px;
-            font-weight: 700;
-            color: #475569;
-            background-color: transparent;
-            transition: all 0.15s ease;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            gap: 6px;
-        }
-        .postcode-tab-btn.active {
-            background-color: #0A192F;
-            color: #D4AF37;
-            box-shadow: 0 2px 6px rgba(10, 25, 47, 0.2);
-        }
-        .jp-search-row {
-            display: flex;
-            gap: 8px;
-            margin-bottom: 8px;
-        }
-        .jp-input {
-            width: 100%;
-            border: 1.5px solid #cbd5e1;
-            border-radius: 8px;
-            padding: 9px 12px;
-            font-size: 13px;
-            color: #0f172a;
-            background-color: #f8fafc;
-            outline: none;
-            transition: border-color 0.15s ease;
-        }
-        .jp-input:focus {
-            border-color: #0A192F;
-            background-color: #ffffff;
-        }
-        .jp-search-action-btn {
-            background-color: #0A192F;
-            color: #D4AF37;
-            font-size: 12px;
-            font-weight: 700;
-            padding: 0 18px;
-            border-radius: 8px;
-            white-space: nowrap;
-            transition: background-color 0.15s ease;
-        }
-        .jp-search-action-btn:hover {
-            background-color: #122b50;
-        }
-        .jp-result-list {
-            max-height: 175px;
-            overflow-y: auto;
-            border: 1px solid #cbd5e1;
-            border-radius: 8px;
-            margin-bottom: 12px;
-            background-color: #ffffff;
-            box-shadow: inset 0 1px 3px rgba(0,0,0,0.05);
-        }
-        .jp-result-item {
-            padding: 9px 12px;
-            font-size: 12px;
-            border-bottom: 1px solid #e2e8f0;
-            cursor: pointer;
-            transition: background-color 0.15s ease;
-            display: flex;
-            align-items: center;
-            justify-content: space-between;
-            gap: 8px;
-        }
-        .jp-result-item:last-child {
-            border-bottom: none;
-        }
-        .jp-result-item:hover {
-            background-color: #fef9c3;
-        }
-        .jp-zip-badge {
-            font-weight: 800;
-            color: #0A192F;
-            background-color: #e2e8f0;
-            padding: 2px 7px;
-            border-radius: 5px;
-            font-size: 11px;
-            flex-shrink: 0;
-        }
-        .kr-daum-embed-wrap {
-            width: 100%;
-            height: 380px;
-            border: 1px solid #cbd5e1;
-            border-radius: 10px;
-            overflow: hidden;
-            background-color: #f8fafc;
-        }
+        .upload-modal-overlay.active .postcode-modal-card { transform: scale(1); }
+        .postcode-tabs { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; margin: 14px 0; background-color: #f1f5f9; padding: 5px; border-radius: 10px; }
+        .postcode-tab-btn { padding: 9px 10px; border-radius: 7px; font-size: 12px; font-weight: 700; color: #475569; background-color: transparent; transition: all 0.15s ease; display: flex; align-items: center; justify-content: center; gap: 6px; }
+        .postcode-tab-btn.active { background-color: #0A192F; color: #D4AF37; box-shadow: 0 2px 6px rgba(10, 25, 47, 0.2); }
+        .jp-search-row { display: flex; gap: 8px; margin-bottom: 8px; }
+        .jp-input { width: 100%; border: 1.5px solid #cbd5e1; border-radius: 8px; padding: 9px 12px; font-size: 13px; color: #0f172a; background-color: #f8fafc; outline: none; transition: border-color 0.15s ease; }
+        .jp-input:focus { border-color: #0A192F; background-color: #ffffff; }
+        .jp-search-action-btn { background-color: #0A192F; color: #D4AF37; font-size: 12px; font-weight: 700; padding: 0 18px; border-radius: 8px; white-space: nowrap; transition: background-color 0.15s ease; }
+        .jp-search-action-btn:hover { background-color: #122b50; }
+        .jp-result-list { max-height: 175px; overflow-y: auto; border: 1px solid #cbd5e1; border-radius: 8px; margin-bottom: 12px; background-color: #ffffff; box-shadow: inset 0 1px 3px rgba(0,0,0,0.05); }
+        .jp-result-item { padding: 9px 12px; font-size: 12px; border-bottom: 1px solid #e2e8f0; cursor: pointer; transition: background-color 0.15s ease; display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+        .jp-result-item:last-child { border-bottom: none; }
+        .jp-result-item:hover { background-color: #fef9c3; }
+        .jp-zip-badge { font-weight: 800; color: #0A192F; background-color: #e2e8f0; padding: 2px 7px; border-radius: 5px; font-size: 11px; flex-shrink: 0; }
+        .kr-daum-embed-wrap { width: 100%; height: 380px; border: 1px solid #cbd5e1; border-radius: 10px; overflow: hidden; background-color: #f8fafc; }
 
-        /* Animations */
-        @keyframes spin {
-            to { transform: rotate(360deg); }
-        }
-        .animate-spin {
-            animation: spin 1s linear infinite;
-        }
+        @keyframes spin { to { transform: rotate(360deg); } }
+        .animate-spin { animation: spin 1s linear infinite; }
 
         /* Modal Styles */
-        .modal {
-            display: none;
-            opacity: 0;
-            transition: opacity 0.25s ease-in-out;
-        }
-        .modal.active {
-            display: flex;
-            opacity: 1;
-        }
-        .scale-95 {
-            transform: scale(0.95);
-        }
-        .scale-100 {
-            transform: scale(1);
-        }
+        .modal { display: none; opacity: 0; transition: opacity 0.25s ease-in-out; }
+        .modal.active { display: flex; opacity: 1; }
+        .scale-95 { transform: scale(0.95); }
+        .scale-100 { transform: scale(1); }
 
-        /* 업로드 상태 표시 전용 모달 스타일 */
         .upload-modal-overlay {
-            display: none;
-            position: fixed;
-            inset: 0;
-            background-color: rgba(15, 23, 42, 0.65);
-            backdrop-filter: blur(3px);
-            -webkit-backdrop-filter: blur(3px);
-            z-index: 100000;
-            align-items: center;
-            justify-content: center;
-            padding: 16px;
-            opacity: 0;
-            transition: opacity 0.2s ease;
+            display: none; position: fixed; inset: 0; background-color: rgba(15, 23, 42, 0.65);
+            backdrop-filter: blur(3px); -webkit-backdrop-filter: blur(3px); z-index: 100000;
+            align-items: center; justify-content: center; padding: 16px; opacity: 0; transition: opacity 0.2s ease;
         }
-        .upload-modal-overlay.active {
-            display: flex;
-            opacity: 1;
-        }
+        .upload-modal-overlay.active { display: flex; opacity: 1; }
         .upload-modal-card {
-            background-color: #ffffff;
-            border-radius: 16px;
-            width: 100%;
-            max-width: 480px;
-            padding: 28px 24px 22px;
-            box-shadow: 0 20px 40px rgba(0, 0, 0, 0.25);
-            text-align: center;
-            position: relative;
-            transform: scale(0.95);
-            transition: transform 0.2s ease;
-            border: 1px solid #e2e8f0;
+            background-color: #ffffff; border-radius: 16px; width: 100%; max-width: 480px;
+            padding: 28px 24px 22px; box-shadow: 0 20px 40px rgba(0, 0, 0, 0.25);
+            text-align: center; position: relative; transform: scale(0.95); transition: transform 0.2s ease; border: 1px solid #e2e8f0;
         }
-        .upload-modal-overlay.active .upload-modal-card {
-            transform: scale(1);
-        }
+        .upload-modal-overlay.active .upload-modal-card { transform: scale(1); }
         .upload-modal-close {
-            position: absolute;
-            top: 12px;
-            right: 12px;
-            width: 32px;
-            height: 32px;
-            border-radius: 9999px;
-            background-color: #f1f5f9;
-            color: #64748b;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            transition: background-color 0.15s ease, color 0.15s ease;
+            position: absolute; top: 12px; right: 12px; width: 32px; height: 32px; border-radius: 9999px;
+            background-color: #f1f5f9; color: #64748b; display: flex; align-items: center; justify-content: center; transition: background-color 0.15s ease, color 0.15s ease;
         }
-        .upload-modal-close:hover {
-            background-color: #e2e8f0;
-            color: #0f172a;
-        }
+        .upload-modal-close:hover { background-color: #e2e8f0; color: #0f172a; }
         .upload-preview-box {
-            text-align: left;
-            background-color: #f8fafc;
-            border: 1px solid #cbd5e1;
-            border-radius: 10px;
-            padding: 12px 14px;
-            font-family: 'Consolas', 'Monaco', monospace;
-            font-size: 11.5px;
-            color: #334155;
-            max-height: 200px;
-            overflow-y: auto;
-            white-space: pre-wrap;
-            word-break: break-all;
-            margin: 12px 0;
-            line-height: 1.5;
+            text-align: left; background-color: #f8fafc; border: 1px solid #cbd5e1; border-radius: 10px;
+            padding: 12px 14px; font-family: 'Consolas', 'Monaco', monospace; font-size: 11.5px; color: #334155;
+            max-height: 200px; overflow-y: auto; white-space: pre-wrap; word-break: break-all; margin: 12px 0; line-height: 1.5;
         }
-        .upload-modal-confirm-btn {
-            margin-top: 8px;
-            background-color: #1a73e8;
-            color: #ffffff;
-            font-size: 12px;
-            font-weight: 700;
-            padding: 8px 24px;
-            border-radius: 8px;
-            transition: background-color 0.15s ease;
-        }
-        .upload-modal-confirm-btn:hover {
-            background-color: #1557b0;
-        }
+        .upload-modal-btn-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 8px; margin-top: 12px; }
+        .upload-modal-confirm-btn { margin-top: 0; background-color: #0A192F; color: #D4AF37; font-size: 12px; font-weight: 700; padding: 9px 22px; border-radius: 8px; transition: all 0.15s ease; display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
+        .upload-modal-confirm-btn:hover { background-color: #122b50; }
+        .upload-modal-copy-btn { background-color: #ffffff; color: #0f172a; border: 1.5px solid #cbd5e1; font-size: 12px; font-weight: 700; padding: 8px 18px; border-radius: 8px; transition: all 0.15s ease; display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
+        .upload-modal-copy-btn:hover { border-color: #0A192F; background-color: #f1f5f9; color: #0A192F; }
+        .upload-modal-copy-btn.copied { background-color: #166534 !important; color: #ffffff !important; border-color: #14532d !important; }
         .commit-input-box {
-            width: 100%;
-            border: 1.5px solid #cbd5e1;
-            border-radius: 8px;
-            padding: 10px 12px;
-            font-size: 12px;
-            color: #0f172a;
-            background-color: #f8fafc;
-            outline: none;
-            margin: 10px 0 14px;
-            transition: border-color 0.15s ease;
+            width: 100%; border: 1.5px solid #cbd5e1; border-radius: 8px;
+            padding: 10px 12px; font-size: 12px; color: #0f172a; background-color: #f8fafc;
+            outline: none; margin: 8px 0 12px; transition: border-color 0.15s ease;
         }
-        .commit-input-box:focus {
-            border-color: #0A192F;
-            background-color: #ffffff;
-        }
+        .commit-input-box:focus { border-color: #0A192F; background-color: #ffffff; }
 
-        /* =========================================================
-           반투명 TOP 플로팅 버튼
-           ========================================================= */
-        .scroll-top-btn {
-            position: fixed;
-            right: 50px;
-            bottom: 20px;
-            width: 44px;
-            height: 44px;
-            border-radius: 9999px;
-            background-color: rgba(10, 25, 47, 0.72);
-            backdrop-filter: blur(4px);
-            -webkit-backdrop-filter: blur(4px);
-            color: #D4AF37;
-            border: 1.5px solid rgba(212, 175, 55, 0.7);
-            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
-            display: flex;
-            flex-direction: column;
-            align-items: center;
-            justify-content: center;
-            gap: 1px;
-            z-index: 99999;
-            user-select: none;
-            transition: transform 0.2s ease, background-color 0.2s ease;
-        }
-        .scroll-top-btn:hover {
-            background-color: rgba(10, 25, 47, 0.92);
-            border-color: #D4AF37;
-        }
-        .scroll-top-btn:active {
-            transform: scale(0.92);
-        }
-        .scroll-top-btn span {
-            font-size: 9px;
-            font-weight: 800;
-            letter-spacing: 0.5px;
-            line-height: 1;
-        }
-
-        /* =========================================================
-           우측 카테고리 사이드바
-           ========================================================= */
-        .side-tab-container.screen-sidebar {
-            position: fixed;
-            right: 0;
-            top: 0;
-            width: 40px;
-            height: 100vh;
-            height: 100dvh;
-            background-color: #0A192F;
-            z-index: 9990;
-            display: flex;
-            flex-direction: column;
-            justify-content: flex-start;
-            box-shadow: -2px 0 8px rgba(0,0,0,0.2);
-            overflow: hidden;
-        }
-        .side-tab-container.screen-sidebar .side-tab-brand {
-            position: relative;
-            width: 100%;
-            height: 44px;
-            flex: 0 0 44px;
-            color: #D4AF37;
-            font-size: 10px;
-            font-weight: 800;
-            letter-spacing: 1px;
-            background-color: #061020;
-            cursor: pointer;
-            overflow: hidden;
-        }
-        .side-tab-container.screen-sidebar .side-tab-item {
-            position: relative;
-            width: 100%;
-            height: 48px;
-            flex: 1 1 44px;
-            max-height: 68px;
-            color: #D4AF37;
-            font-size: 9px;
-            font-weight: 600;
-            letter-spacing: -0.2px;
-            cursor: pointer;
-            border-top: 1px solid rgba(212, 175, 55, 0.22);
-            transition: background-color 0.15s ease, color 0.15s ease;
-            overflow: hidden;
-            user-select: none;
-        }
-        .side-tab-container.screen-sidebar .side-tab-brand span,
-        .side-tab-container.screen-sidebar .side-tab-item span {
-            position: absolute;
-            top: 50%;
-            left: 50%;
-            transform: translate(-50%, -50%) rotate(-90deg);
-            white-space: nowrap !important;
-            line-height: 1;
-            text-align: center;
-            display: block;
-        }
-        .side-tab-container.screen-sidebar .side-tab-item:hover {
-            background-color: rgba(212, 175, 55, 0.15);
-        }
-        .side-tab-container.screen-sidebar .side-tab-item.active {
-            background-color: #ffffff !important;
-            color: #0A192F !important;
-            font-weight: 800 !important;
-            border-top-left-radius: 5px;
-            border-bottom-left-radius: 5px;
-            box-shadow: inset 3px 0 0 #D4AF37;
-            border-top: none !important;
-        }
-
-        /* Mobile Portrait Optimization */
-        @media (max-width: 640px) and (orientation: portrait) {
-            body {
-                padding-right: 34px !important;
-            }
-            .side-tab-container.screen-sidebar {
-                width: 34px;
-            }
-            .side-tab-container.screen-sidebar .side-tab-brand {
-                height: 40px;
-                flex: 0 0 40px;
-                font-size: 9px;
-            }
-            .side-tab-container.screen-sidebar .side-tab-item {
-                height: 44px;
-                flex: 0 0 44px;
-                font-size: 8.5px;
-                letter-spacing: -0.4px;
-            }
-            .scroll-top-btn {
-                right: 42px;
-                bottom: 20px;
-                width: 42px;
-                height: 42px;
-            }
-        }
-
-        /* Product Selection Styles (Screen Only - Not Printed) */
-        .product-card.selected-for-order {
-            border-color: #0A192F !important;
-            background-color: #fefce8 !important;
-            box-shadow: 0 0 0 1.5px #0A192F !important;
-        }
-        .order-select-btn {
-            display: inline-flex;
-            align-items: center;
-            gap: 4px;
-            padding: 3px 8px;
-            border-radius: 6px;
-            font-size: 10px;
-            font-weight: 700;
-            border: 1px solid #cbd5e1;
-            background-color: #f8fafc;
-            color: #334155;
-            transition: all 0.15s ease;
-            user-select: none;
-            white-space: nowrap;
-        }
-        .order-select-btn:hover {
-            border-color: #0A192F;
-            background-color: #e2e8f0;
-        }
-        .product-card.selected-for-order .order-select-btn {
-            background-color: #0A192F;
-            color: #D4AF37;
-            border-color: #0A192F;
-        }
-
-        /* Header Horizontal Category Buttons (Shown on Landscape) */
-        .header-category-nav {
+        /* 로컬 개발 환경 전용 GitHub 원클릭 반영 바 (실제 배포 사이트에서는 완전히 비표시) */
+        .admin-github-bar {
             display: none;
-            align-items: center;
-            gap: 6px;
-            margin-top: 8px;
-            padding-top: 8px;
-            border-top: 1px solid #e5e7eb;
-            overflow-x: auto;
-            -ms-overflow-style: none;
-            scrollbar-width: none;
-        }
-        .header-category-nav::-webkit-scrollbar {
-            display: none;
-        }
-        .header-cat-btn {
-            padding: 5px 12px;
-            border-radius: 9999px;
-            font-size: 11px;
-            font-weight: 600;
-            white-space: nowrap;
-            border: 1px solid #cbd5e1;
-            background-color: #ffffff;
-            color: #334155;
-            transition: all 0.15s ease;
-            flex-shrink: 0;
-        }
-        .header-cat-btn:hover {
-            border-color: #0A192F;
-            background-color: #f1f5f9;
-        }
-        .header-cat-btn.active {
-            background-color: #0A192F !important;
-            color: #D4AF37 !important;
-            border-color: #0A192F !important;
-            font-weight: 800 !important;
-            box-shadow: 0 1px 3px rgba(0,0,0,0.15);
-        }
-
-        /* Landscape Mode Optimization */
-        @media (orientation: landscape) and (max-height: 550px) {
-            .side-tab-container.screen-sidebar {
-                display: none !important;
-            }
-            body {
-                padding-right: 0 !important;
-            }
-            .header-category-nav {
-                display: flex !important;
-            }
-            header.sticky {
-                position: relative !important;
-                padding-top: 10px !important;
-                padding-bottom: 10px !important;
-            }
-            .scroll-top-btn {
-                right: 16px;
-                bottom: 16px;
-            }
-        }
-
-        /* Header Responsive Layout */
-        .header-inner {
-            display: flex;
-            flex-direction: column;
-            gap: 8px;
-        }
-        .header-top-bar {
-            display: flex;
-            flex-wrap: wrap;
             align-items: center;
             justify-content: space-between;
+            flex-wrap: wrap;
             gap: 8px;
+            margin-top: 8px;
+            padding: 8px 12px;
+            background-color: #0f172a;
+            color: #f8fafc;
+            border: 1px dashed #D4AF37;
+            border-radius: 10px;
         }
-        .header-notice-box {
+        .admin-github-info {
             font-size: 11px;
-            color: #6b7280;
-            background-color: #f9fafb;
-            padding: 7px 10px;
-            border-radius: 8px;
-            border: 1px solid #e5e7eb;
-            line-height: 1.45;
-            width: 100%;
+            font-weight: 600;
+            color: #cbd5e1;
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
         }
-        @media (min-width: 1024px) {
-            .header-top-bar {
-                flex-wrap: nowrap;
-            }
-            .header-notice-box {
-                width: auto;
-                max-width: 460px;
-                margin: 0 auto;
-            }
+        .admin-badge {
+            background-color: #D4AF37;
+            color: #0A192F;
+            font-size: 9.5px;
+            font-weight: 800;
+            padding: 2px 6px;
+            border-radius: 4px;
+            letter-spacing: 0.4px;
+        }
+        .admin-github-actions {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            margin-left: auto;
+        }
+        .github-oneclick-btn {
+            background-color: #D4AF37;
+            color: #0A192F;
+            font-size: 11.5px;
+            font-weight: 800;
+            height: 34px;
+            padding: 0 14px;
+            border-radius: 7px;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 6px;
+            transition: all 0.15s ease;
+            white-space: nowrap;
+        }
+        .github-oneclick-btn:hover { background-color: #eab308; }
+        .github-oneclick-btn:active { transform: scale(0.98); }
+        .github-oneclick-btn:disabled { opacity: 0.6; cursor: not-allowed; }
+        .github-token-cfg-btn {
+            background-color: rgba(255, 255, 255, 0.1);
+            color: #e2e8f0;
+            border: 1px solid rgba(255, 255, 255, 0.22);
+            font-size: 10.5px;
+            font-weight: 700;
+            height: 34px;
+            padding: 0 10px;
+            border-radius: 7px;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 4px;
+            transition: all 0.15s ease;
+            white-space: nowrap;
+        }
+        .github-token-cfg-btn:hover { background-color: rgba(255, 255, 255, 0.2); color: #ffffff; }
+        @media (max-width: 640px) {
+            .admin-github-bar { flex-direction: column; align-items: stretch; }
+            .admin-github-actions { width: 100%; display: flex; }
+            .github-oneclick-btn { flex: 1 1 auto; }
         }
 
-        /* Order Table Responsive Columns (십만·백만 엔 단위 금액도 밀리지 않도록 폭 최적화) */
-        .order-table {
-            width: 100%;
-            table-layout: fixed;
-            border-collapse: collapse;
+        /* 반투명 TOP 플로팅 버튼 */
+        .scroll-top-btn {
+            position: fixed; right: 50px; bottom: 20px; width: 44px; height: 44px; border-radius: 9999px;
+            background-color: rgba(10, 25, 47, 0.72); backdrop-filter: blur(4px); -webkit-backdrop-filter: blur(4px);
+            color: #D4AF37; border: 1.5px solid rgba(212, 175, 55, 0.7); box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
+            display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; z-index: 99999; user-select: none; transition: transform 0.2s ease, background-color 0.2s ease;
         }
+        .scroll-top-btn:hover { background-color: rgba(10, 25, 47, 0.92); border-color: #D4AF37; }
+        .scroll-top-btn:active { transform: scale(0.92); }
+        .scroll-top-btn span { font-size: 9px; font-weight: 800; letter-spacing: 0.5px; line-height: 1; }
+
+        /* 우측 카테고리 사이드바 */
+        .side-tab-container.screen-sidebar {
+            position: fixed; right: 0; top: 0; width: 40px; height: 100vh; height: 100dvh;
+            background-color: #0A192F; z-index: 9990; display: flex; flex-direction: column; justify-content: flex-start;
+            box-shadow: -2px 0 8px rgba(0,0,0,0.2); overflow: hidden;
+        }
+        .side-tab-container.screen-sidebar .side-tab-brand {
+            position: relative; width: 100%; height: 44px; flex: 0 0 44px; color: #D4AF37; font-size: 10px; font-weight: 800;
+            letter-spacing: 1px; background-color: #061020; cursor: pointer; overflow: hidden;
+        }
+        .side-tab-container.screen-sidebar .side-tab-item {
+            position: relative; width: 100%; height: 48px; flex: 1 1 44px; max-height: 68px; color: #D4AF37; font-size: 9px; font-weight: 600;
+            letter-spacing: -0.2px; cursor: pointer; border-top: 1px solid rgba(212, 175, 55, 0.22); transition: background-color 0.15s ease, color 0.15s ease; overflow: hidden; user-select: none;
+        }
+        .side-tab-container.screen-sidebar .side-tab-brand span, .side-tab-container.screen-sidebar .side-tab-item span {
+            position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%) rotate(-90deg); white-space: nowrap !important; line-height: 1; text-align: center; display: block;
+        }
+        .side-tab-container.screen-sidebar .side-tab-item:hover { background-color: rgba(212, 175, 55, 0.15); }
+        .side-tab-container.screen-sidebar .side-tab-item.active {
+            background-color: #ffffff !important; color: #0A192F !important; font-weight: 800 !important;
+            border-top-left-radius: 5px; border-bottom-left-radius: 5px; box-shadow: inset 3px 0 0 #D4AF37; border-top: none !important;
+        }
+
+        @media (max-width: 640px) and (orientation: portrait) {
+            body { padding-right: 34px !important; }
+            .side-tab-container.screen-sidebar { width: 34px; }
+            .side-tab-container.screen-sidebar .side-tab-brand { height: 40px; flex: 0 0 40px; font-size: 9px; }
+            .side-tab-container.screen-sidebar .side-tab-item { height: 44px; flex: 0 0 44px; font-size: 8.5px; letter-spacing: -0.4px; }
+            .scroll-top-btn { right: 42px; bottom: 20px; width: 42px; height: 42px; }
+        }
+
+        .product-card.selected-for-order { border-color: #0A192F !important; background-color: #fefce8 !important; box-shadow: 0 0 0 1.5px #0A192F !important; }
+        .order-select-btn {
+            display: inline-flex; align-items: center; gap: 4px; padding: 3px 8px; border-radius: 6px;
+            font-size: 10px; font-weight: 700; border: 1px solid #cbd5e1; background-color: #f8fafc; color: #334155; transition: all 0.15s ease; user-select: none; white-space: nowrap;
+        }
+        .order-select-btn:hover { border-color: #0A192F; background-color: #e2e8f0; }
+        .product-card.selected-for-order .order-select-btn { background-color: #0A192F; color: #D4AF37; border-color: #0A192F; }
+
+        .header-category-nav { display: none; align-items: center; gap: 6px; margin-top: 8px; padding-top: 8px; border-top: 1px solid #e5e7eb; overflow-x: auto; -ms-overflow-style: none; scrollbar-width: none; }
+        .header-category-nav::-webkit-scrollbar { display: none; }
+        .header-cat-btn { padding: 5px 12px; border-radius: 9999px; font-size: 11px; font-weight: 600; white-space: nowrap; border: 1px solid #cbd5e1; background-color: #ffffff; color: #334155; transition: all 0.15s ease; flex-shrink: 0; }
+        .header-cat-btn:hover { border-color: #0A192F; background-color: #f1f5f9; }
+        .header-cat-btn.active { background-color: #0A192F !important; color: #D4AF37 !important; border-color: #0A192F !important; font-weight: 800 !important; box-shadow: 0 1px 3px rgba(0,0,0,0.15); }
+
+        @media (orientation: landscape) and (max-height: 550px) {
+            .side-tab-container.screen-sidebar { display: none !important; }
+            body { padding-right: 0 !important; }
+            .header-category-nav { display: flex !important; }
+            header.sticky { position: relative !important; padding-top: 10px !important; padding-bottom: 10px !important; }
+            .scroll-top-btn { right: 16px; bottom: 16px; }
+        }
+
+        .header-inner { display: flex; flex-direction: column; gap: 8px; }
+        .header-top-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
+        .header-notice-box { font-size: 11px; color: #6b7280; background-color: #f9fafb; padding: 7px 10px; border-radius: 8px; border: 1px solid #e5e7eb; line-height: 1.45; width: 100%; }
+        @media (min-width: 1024px) {
+            .header-top-bar { flex-wrap: nowrap; }
+            .header-notice-box { width: auto; max-width: 460px; margin: 0 auto; }
+        }
+
+        /* 발주서 테이블 열 너비 (모바일 큰 금액 밀림 방지 반영) */
+        .order-table { width: 100%; table-layout: fixed; border-collapse: collapse; }
         .col-no { width: 7%; }
         .col-code { width: 15%; }
         .col-name { width: 30%; }
@@ -804,7 +342,6 @@
         .col-qty { width: 10%; }
         .col-sub { width: 22%; }
 
-        /* 모바일 화면에서 큰 금액(¥100,000 ~ ¥9,999,999)이 우측으로 밀려나지 않도록 패딩 및 자간 최적화 */
         @media (max-width: 640px) {
             .col-no { width: 7%; }
             .col-code { width: 15%; }
@@ -812,36 +349,16 @@
             .col-price { width: 17%; }
             .col-qty { width: 10%; }
             .col-sub { width: 24%; }
-
-            .order-table th,
-            .order-table td {
-                padding-left: 2px !important;
-                padding-right: 2px !important;
-            }
-            .order-table .price-cell,
-            .order-table .subtotal-cell {
-                font-size: 10px !important;
-                letter-spacing: -0.5px !important;
-                padding-right: 3px !important;
-            }
-            #orderTotalQty {
-                font-size: 11px !important;
-                padding-left: 1px !important;
-                padding-right: 1px !important;
-            }
-            #orderGrandTotal {
-                font-size: 11px !important;
-                letter-spacing: -0.5px !important;
-                padding-left: 1px !important;
-                padding-right: 3px !important;
-            }
+            .order-table th, .order-table td { padding-left: 2px !important; padding-right: 2px !important; }
+            .order-table .price-cell, .order-table .subtotal-cell { font-size: 10px !important; letter-spacing: -0.5px !important; padding-right: 3px !important; }
+            #orderTotalQty { font-size: 11px !important; padding-left: 1px !important; padding-right: 1px !important; }
+            #orderGrandTotal { font-size: 11px !important; letter-spacing: -0.5px !important; padding-left: 1px !important; padding-right: 3px !important; }
         }
 
-        /* Utility Classes (Pure CSS) */
+        /* Utility Classes */
         .bg-white { background-color: #ffffff; }
         .bg-gray-50 { background-color: #f9fafb; }
         .bg-gray-100 { background-color: #f3f4f6; }
-        .bg-gray-200 { background-color: #e5e7eb; }
         .bg-gray-300 { background-color: #d1d5db; }
         .bg-slate-100 { background-color: #f1f5f9; }
         .bg-\[\#07162c\] { background-color: #07162c; }
@@ -850,7 +367,6 @@
         .bg-transparent { background-color: transparent; }
         .hover\:bg-\[\#122b50\]:hover { background-color: #122b50; }
         .hover\:bg-gray-200:hover { background-color: #e5e7eb; }
-
         .text-white { color: #ffffff; }
         .text-slate-800 { color: #1e293b; }
         .text-slate-600 { color: #475569; }
@@ -862,7 +378,6 @@
         .text-\[\#07162c\] { color: #07162c; }
         .text-\[\#D4AF37\] { color: #D4AF37; }
         .text-\[\#B08D28\] { color: #B08D28; }
-
         .text-\[9px\] { font-size: 9px; }
         .text-\[10px\] { font-size: 10px; }
         .text-\[11px\] { font-size: 11px; }
@@ -872,7 +387,6 @@
         .text-lg { font-size: 1.125rem; line-height: 1.75rem; }
         .text-xl { font-size: 1.25rem; line-height: 1.75rem; }
         .text-2xl { font-size: 1.5rem; line-height: 2rem; }
-
         .font-medium { font-weight: 500; }
         .font-bold { font-weight: 700; }
         .font-extrabold { font-weight: 800; }
@@ -889,7 +403,6 @@
         .whitespace-nowrap { white-space: nowrap; }
         .break-words { overflow-wrap: break-word; word-break: break-word; }
         .truncate { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-
         .block { display: block; }
         .flex { display: flex; }
         .grid { display: grid; }
@@ -904,17 +417,14 @@
         .flex-grow { flex-grow: 1; }
         .flex-shrink-0 { flex-shrink: 0; }
         .min-w-0 { min-width: 0px; }
-
         .grid-cols-1 { grid-template-columns: repeat(1, minmax(0, 1fr)); }
         .grid-cols-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-
         .gap-1 { gap: 0.25rem; }
         .gap-1\.5 { gap: 0.375rem; }
         .gap-2 { gap: 0.5rem; }
         .gap-2\.5 { gap: 0.625rem; }
         .gap-3 { gap: 0.75rem; }
         .gap-4 { gap: 1rem; }
-
         .p-0 { padding: 0px; }
         .p-1 { padding: 0.25rem; }
         .p-1\.5 { padding: 0.375rem; }
@@ -929,25 +439,18 @@
         .px-3 { padding-left: 0.75rem; padding-right: 0.75rem; }
         .px-4 { padding-left: 1rem; padding-right: 1rem; }
         .py-0\.5 { padding-top: 0.125rem; padding-bottom: 0.125rem; }
-        .py-1 { padding-top: 0.25rem; padding-bottom: 0.25rem; }
         .py-1\.5 { padding-top: 0.375rem; padding-bottom: 0.375rem; }
         .py-3 { padding-top: 0.75rem; padding-bottom: 0.75rem; }
         .py-4 { padding-top: 1rem; padding-bottom: 1rem; }
-        .py-6 { padding-top: 1.5rem; padding-bottom: 1.5rem; }
         .pt-1 { padding-top: 0.25rem; }
         .pt-2 { padding-top: 0.5rem; }
         .pb-0\.5 { padding-bottom: 0.125rem; }
         .pb-2 { padding-bottom: 0.5rem; }
         .pb-16 { padding-bottom: 4rem; }
         .pr-1 { padding-right: 0.25rem; }
-        .pr-2 { padding-right: 0.5rem; }
-
         .mx-auto { margin-left: auto; margin-right: auto; }
         .ml-auto { margin-left: auto; }
-        .my-2 { margin-top: 0.5rem; margin-bottom: 0.5rem; }
         .mt-0\.5 { margin-top: 0.125rem; }
-        .mt-1 { margin-top: 0.25rem; }
-        .mt-3 { margin-top: 0.75rem; }
         .mt-12 { margin-top: 3rem; }
         .mt-auto { margin-top: auto; }
         .mb-0\.5 { margin-bottom: 0.125rem; }
@@ -955,7 +458,6 @@
         .mb-1\.5 { margin-bottom: 0.375rem; }
         .mb-2 { margin-bottom: 0.5rem; }
         .mb-3 { margin-bottom: 0.75rem; }
-
         .w-px { width: 1px; }
         .w-8 { width: 2rem; }
         .w-10 { width: 2.5rem; }
@@ -965,7 +467,6 @@
         .max-w-\[900px\] { max-width: 900px; }
         .max-w-4xl { max-width: 56rem; }
         .max-w-7xl { max-width: 80rem; }
-
         .h-5 { height: 1.25rem; }
         .h-6 { height: 1.5rem; }
         .h-7 { height: 1.75rem; }
@@ -976,14 +477,12 @@
         .h-full { height: 100%; }
         .h-\[85vh\] { height: 85vh; }
         .min-h-screen { min-height: 100vh; }
-
         .border-0 { border-width: 0px; }
         .border { border-width: 1px; }
         .border-4 { border-width: 4px; }
         .border-t { border-top-width: 1px; }
         .border-t-2 { border-top-width: 2px; }
         .border-b { border-bottom-width: 1px; }
-        .border-b-2 { border-bottom-width: 2px; }
         .border-dashed { border-style: dashed; }
         .border-gray-100 { border-color: #f3f4f6; }
         .border-gray-200 { border-color: #e5e7eb; }
@@ -993,18 +492,15 @@
         .border-\[\#07162c\] { border-color: #07162c; }
         .border-t-\[\#D4AF37\] { border-top-color: #D4AF37; }
         .divide-y > :not([hidden]) ~ :not([hidden]) { border-top-width: 1px; border-color: #e5e7eb; }
-
         .rounded { border-radius: 0.25rem; }
         .rounded-md { border-radius: 0.375rem; }
         .rounded-lg { border-radius: 0.5rem; }
         .rounded-xl { border-radius: 0.75rem; }
         .rounded-full { border-radius: 9999px; }
-
         .shadow { box-shadow: 0 1px 3px 0 rgba(0,0,0,0.1), 0 1px 2px -1px rgba(0,0,0,0.1); }
         .shadow-sm { box-shadow: 0 1px 2px 0 rgba(0,0,0,0.05); }
         .shadow-2xl { box-shadow: 0 25px 50px -12px rgba(0,0,0,0.25); }
         .hover\:shadow-lg:hover { box-shadow: 0 10px 15px -3px rgba(0,0,0,0.1), 0 4px 6px -4px rgba(0,0,0,0.1); }
-
         .relative { position: relative; }
         .absolute { position: absolute; }
         .fixed { position: fixed; }
@@ -1017,24 +513,20 @@
         .z-10 { z-index: 10; }
         .z-30 { z-index: 30; }
         .z-50 { z-index: 50; }
-
         .overflow-hidden { overflow: hidden; }
         .object-cover { object-fit: cover; }
         .outline-none { outline: 2px solid transparent; outline-offset: 2px; }
         .cursor-pointer { cursor: pointer; }
         .opacity-0 { opacity: 0; }
-
         .transition-colors { transition: color 0.15s ease, background-color 0.15s ease, border-color 0.15s ease; }
         .transition-shadow { transition: box-shadow 0.15s ease; }
         .transition-transform { transition: transform 0.15s ease; }
         .transition-opacity { transition: opacity 0.3s ease; }
+        .hidden { display: none; }
 
-        /* Responsive Breakpoints (sm: 640px, md: 768px, lg: 1024px) */
         @media (min-width: 640px) {
             .sm\:py-4 { padding-top: 1rem; padding-bottom: 1rem; }
-            .sm\:py-6 { padding-top: 1.5rem; padding-bottom: 1.5rem; }
             .sm\:py-8 { padding-top: 2rem; padding-bottom: 2rem; }
-            .sm\:px-2 { padding-left: 0.5rem; padding-right: 0.5rem; }
             .sm\:px-3 { padding-left: 0.75rem; padding-right: 0.75rem; }
             .sm\:px-4 { padding-left: 1rem; padding-right: 1rem; }
             .sm\:p-2 { padding: 0.5rem; }
@@ -1050,59 +542,76 @@
             .sm\:h-28 { height: 7rem; }
             .sm\:grid-cols-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
         }
-        @media (min-width: 768px) {
-            .md\:grid-cols-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-        }
+        @media (min-width: 768px) { .md\:grid-cols-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
         @media (min-width: 1024px) {
             .lg\:grid-cols-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-            .lg\:grid-cols-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
             .lg\:hidden { display: none; }
             .lg\:block { display: block; }
         }
-        .hidden { display: none; }
 
-        /* Print Media Styles */
+        /* Print Media Styles: 100% 1:1 A4 (210mm x 297mm) 무축소 꽉 찬 인쇄 */
+        @page {
+            size: 210mm 297mm;
+            margin: 0mm;
+        }
         @media print {
             @page {
-                size: A4 portrait;
-                margin: 7mm 8mm 7mm 8mm;
+                size: 210mm 297mm;
+                margin: 0mm;
             }
             html, body {
+                width: 210mm !important;
+                min-width: 210mm !important;
+                max-width: 210mm !important;
+                margin: 0 !important;
+                padding: 0 !important;
+                overflow-x: hidden !important;
                 background-color: #ffffff !important;
                 color: #000000 !important;
-                padding: 0 !important;
-                margin: 0 !important;
                 -webkit-print-color-adjust: exact !important;
                 print-color-adjust: exact !important;
+                zoom: 1 !important;
             }
-            
-            header, #categoryFilter, .modal, .upload-modal-overlay, .no-print, .order-select-btn, .scroll-top-btn, .screen-only-view, .side-tab-container.screen-sidebar, .pagination-wrap {
+            header, #categoryFilter, #itemsPerPageSelect, .modal, .upload-modal-overlay, .no-print, .order-select-btn, .scroll-top-btn, .screen-only-view, .side-tab-container.screen-sidebar, .pagination-wrap {
                 display: none !important;
             }
-
+            main {
+                width: 210mm !important;
+                min-width: 210mm !important;
+                max-width: 210mm !important;
+                min-height: 0 !important;
+                padding: 0 !important;
+                margin: 0 !important;
+                display: block !important;
+            }
             #printCategoryContainer {
                 display: block !important;
-                width: 100% !important;
+                width: 210mm !important;
+                max-width: 210mm !important;
+                margin: 0 !important;
+                padding: 0 !important;
             }
 
-            /* ★ 푸터 텍스트가 절대 잘리지 않고 상하 여백이 대칭을 이루도록 높이 및 여유 공간 최적화 */
+            /* 상품 목록 인쇄 페이지: A4 1장(210mm x 296.6mm) 100% 꽉 채움 */
             .print-category-page {
                 display: flex !important;
                 flex-direction: column !important;
-                justify-content: space-between !important;
-                width: 100% !important;
-                height: 279mm !important;
-                min-height: 279mm !important;
-                max-height: 279mm !important;
-                padding-bottom: 1.5mm !important;
+                justify-content: flex-start !important;
+                width: 210mm !important;
+                min-width: 210mm !important;
+                max-width: 210mm !important;
+                height: 296.6mm !important;
+                min-height: 296.6mm !important;
+                max-height: 296.6mm !important;
+                padding: 7mm 8mm 7mm 8mm !important;
+                margin: 0 !important;
                 box-sizing: border-box !important;
-                overflow: visible !important;
+                overflow: hidden !important;
                 break-inside: avoid !important;
                 page-break-inside: avoid !important;
                 break-after: page !important;
                 page-break-after: always !important;
             }
-
             .print-category-page:last-of-type {
                 break-after: auto !important;
                 page-break-after: auto !important;
@@ -1112,26 +621,39 @@
                 display: flex !important;
                 justify-content: space-between !important;
                 align-items: flex-end !important;
-                flex: 0 0 10.5mm !important;
-                height: 10.5mm !important;
-                padding-bottom: 1.2mm !important;
-                margin-bottom: 2mm !important;
+                flex: 0 0 11mm !important;
+                height: 11mm !important;
+                padding-bottom: 1.4mm !important;
+                margin-bottom: 2.2mm !important;
                 border-bottom: 2px solid #07162c !important;
             }
 
-            /* 7행 x 2열 고정 테이블: 카드 높이 34.1mm, 상하 간격 2.4mm */
+            /* 가로 오버플로우(자동 축소 원인)를 원천 차단한 100% 폭 고정 7행x2열 테이블 */
             .print-table-14 {
-                width: calc(100% + 3.2mm) !important;
-                border-collapse: separate !important;
-                border-spacing: 3.2mm 2.4mm !important;
+                width: 100% !important;
+                max-width: 100% !important;
+                border-collapse: collapse !important;
+                border-spacing: 0 !important;
                 table-layout: fixed !important;
-                margin: -1.2mm -1.6mm !important;
+                margin: 0 !important;
             }
             .print-table-14 td {
                 width: 50% !important;
-                height: 34.1mm !important;
                 vertical-align: top !important;
-                padding: 0 !important;
+                padding-top: 0 !important;
+                padding-bottom: 2.6mm !important;
+                box-sizing: border-box !important;
+            }
+            .print-table-14 tr:last-child td {
+                padding-bottom: 0 !important;
+            }
+            .print-table-14 td:first-child {
+                padding-left: 0 !important;
+                padding-right: 1.6mm !important;
+            }
+            .print-table-14 td:last-child {
+                padding-left: 1.6mm !important;
+                padding-right: 0 !important;
             }
 
             .print-table-14 .product-card {
@@ -1139,27 +661,28 @@
                 border-radius: 8px !important;
                 background-color: #ffffff !important;
                 box-shadow: none !important;
-                height: 34.1mm !important;
-                min-height: 34.1mm !important;
-                max-height: 34.1mm !important;
-                padding: 2mm 3mm !important;
+                width: 100% !important;
+                height: 35.1mm !important;
+                min-height: 35.1mm !important;
+                max-height: 35.1mm !important;
+                padding: 2.2mm 3mm !important;
                 gap: 3mm !important;
                 display: flex !important;
                 flex-direction: row !important;
                 align-items: center !important;
+                box-sizing: border-box !important;
                 overflow: hidden !important;
             }
-
             .print-table-14 .product-card > div:first-child {
-                width: 28mm !important;
-                height: 28mm !important;
-                min-width: 28mm !important;
-                min-height: 28mm !important;
+                width: 29mm !important;
+                height: 29mm !important;
+                min-width: 29mm !important;
+                min-height: 29mm !important;
                 flex-shrink: 0 !important;
                 border-radius: 6px !important;
             }
             .print-table-14 .product-card > div:last-child {
-                height: 28.5mm !important;
+                height: 29.5mm !important;
                 display: flex !important;
                 flex-direction: column !important;
                 justify-content: space-between !important;
@@ -1180,91 +703,96 @@
                 -webkit-box-orient: vertical !important;
                 overflow: hidden !important;
             }
-
             .print-footer {
                 display: block !important;
                 flex: 0 0 auto !important;
                 height: auto !important;
-                min-height: 6.5mm !important;
-                margin-top: 2mm !important;
-                padding-top: 1.5mm !important;
-                padding-bottom: 1mm !important;
+                margin-top: auto !important;
+                padding-top: 1.4mm !important;
+                padding-bottom: 0.5mm !important;
                 border-top: 1px solid #e5e7eb !important;
-                line-height: 1.4 !important;
+                line-height: 1.35 !important;
                 break-inside: avoid !important;
                 page-break-inside: avoid !important;
             }
 
-            .order-input::placeholder, textarea::placeholder {
-                color: transparent !important;
-            }
-
-            .customer-info-grid {
-                display: grid !important;
-                grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
-                gap: 8px !important;
-            }
-            .customer-info-box {
+            /* 발주서(ORDER FORM) 페이지도 A4 1장(210mm x 296.6mm)에 100% 꽉 차게 확장 */
+            .order-page-break {
+                page-break-before: always !important;
+                break-before: page !important;
                 break-inside: avoid !important;
                 page-break-inside: avoid !important;
-                background-color: #f9fafb !important;
-                border: 1px solid #d1d5db !important;
-                padding: 8px !important;
-                border-radius: 8px !important;
+                width: 210mm !important;
+                min-width: 210mm !important;
+                max-width: 210mm !important;
+                height: 296.6mm !important;
+                min-height: 296.6mm !important;
+                max-height: 296.6mm !important;
+                padding: 7mm 8mm 7mm 8mm !important;
+                margin: 0 !important;
+                border: none !important;
+                box-sizing: border-box !important;
+                overflow: hidden !important;
             }
-            .customer-field-line {
-                height: auto !important;
-                min-height: 22px !important;
-                display: flex !important;
-                align-items: center !important;
-            }
-            .customer-field-line input.order-input {
-                display: none !important;
-            }
-            #orderRemarks {
-                display: none !important;
-            }
-            .print-only-text {
-                display: block !important;
+            .order-page-break > div {
                 width: 100% !important;
-                font-size: 12px !important;
-                color: #111827 !important;
-                line-height: 1.4 !important;
-                white-space: pre-wrap !important;
-                word-break: break-all !important;
+                max-width: 100% !important;
+                height: 100% !important;
+                margin: 0 !important;
+                padding: 4.5mm 5mm !important;
+                box-shadow: none !important;
+                border: 1px solid #cbd5e1 !important;
+                border-radius: 8px !important;
+                display: flex !important;
+                flex-direction: column !important;
+                justify-content: space-between !important;
+                box-sizing: border-box !important;
             }
+            .order-page-break > div > div:first-child {
+                flex: 1 1 auto !important;
+                display: flex !important;
+                flex-direction: column !important;
+                min-height: 0 !important;
+            }
+            .order-page-break .order-table tr.h-7 {
+                height: 8.2mm !important;
+            }
+            .order-page-break > div > div:first-child > div:last-child {
+                flex: 1 1 auto !important;
+                display: flex !important;
+                flex-direction: column !important;
+                margin-bottom: 3mm !important;
+                min-height: 0 !important;
+            }
+            .order-input::placeholder, textarea::placeholder { color: transparent !important; }
+            .customer-info-grid { display: grid !important; grid-template-columns: repeat(3, minmax(0, 1fr)) !important; gap: 8px !important; }
+            .customer-info-box {
+                break-inside: avoid !important; page-break-inside: avoid !important;
+                background-color: #f9fafb !important; border: 1px solid #d1d5db !important; padding: 8px !important; border-radius: 8px !important;
+            }
+            .customer-field-line { height: auto !important; min-height: 22px !important; display: flex !important; align-items: center !important; }
+            .customer-field-line input.order-input { display: none !important; }
+            #orderRemarks { display: none !important; }
+            .print-only-text { display: block !important; width: 100% !important; font-size: 12px !important; color: #111827 !important; line-height: 1.4 !important; white-space: pre-wrap !important; word-break: break-all !important; }
             .print-remarks-box {
-                min-height: 11rem !important;
+                flex: 1 1 auto !important;
+                min-height: 45mm !important;
                 border: 1px solid #d1d5db !important;
                 border-radius: 8px !important;
                 background-color: #f9fafb !important;
                 padding: 8px !important;
                 font-size: 11px !important;
-            }
-
-            main {
-                padding: 0 !important;
-                max-width: 100% !important;
-                min-height: 0 !important;
-                display: block !important;
-            }
-
-            .order-page-break {
-                page-break-before: always !important;
-                break-before: page !important;
                 box-sizing: border-box !important;
-                padding-right: 0 !important;
-                margin-top: 0 !important;
             }
         }
     </style>
 </head>
 <body class="text-slate-800">
 
-    <!-- Screen Fixed Side Tab Bar (Portrait & Desktop) -->
+    <!-- Screen Fixed Side Tab Bar -->
     <div class="side-tab-container screen-sidebar" id="screenSidebar"><div class="side-tab-brand" onclick="filterCategory('ALL')"><span>VIABLE</span></div></div>
 
-    <!-- Floating Semi-Transparent TOP Button -->
+    <!-- Floating TOP Button -->
     <button type="button" id="scrollTopBtn" class="scroll-top-btn no-print" onclick="scrollToTop()" aria-label="ページ上部へ戻る">
         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
             <polyline points="18 15 12 9 6 15"></polyline>
@@ -1278,22 +806,30 @@
             <div class="header-top-bar">
                 <div class="flex-shrink-0">
                     <h1 class="text-xl sm:text-2xl font-bold text-[#07162c] tracking-wide whitespace-nowrap">商品価格表</h1>
-                    <p class="text-[11px] sm:text-xs text-gray-500 mt-0.5 whitespace-nowrap">PRODUCT PRICE LIST (<span id="currentCategoryTitle">ALL PRODUCTS - PAGE 4/5</span>)</p>
+                    <p class="text-[11px] sm:text-xs text-gray-500 mt-0.5 whitespace-nowrap">PRODUCT PRICE LIST (<span id="currentCategoryTitle">ALL PRODUCTS</span>)</p>
                 </div>
 
                 <div class="header-notice-box hidden lg:block">
                     ※ 本価格表はVIABLEの日本進出先行販売価格表です。大幅な為替変動や当社の事情により、価格が変更される場合がございます。
                 </div>
 
-                <div class="flex items-center justify-between gap-1.5 sm:gap-3 bg-gray-50 p-1.5 sm:p-2 rounded-lg border border-gray-200 w-full sm:w-auto flex-shrink-0">
+                <div class="flex items-center justify-between gap-1.5 sm:gap-2.5 bg-gray-50 p-1.5 sm:p-2 rounded-lg border border-gray-200 w-full sm:w-auto flex-shrink-0">
                     <div class="text-xs sm:text-sm text-gray-600 px-1 whitespace-nowrap flex-shrink-0">
-                        全 <span id="totalCount" class="font-bold text-base sm:text-lg text-[#07162c]">59</span> 件
+                        全 <span id="totalCount" class="font-bold text-base sm:text-lg text-[#07162c]">0</span> 件
                     </div>
                     <div class="h-5 w-px bg-gray-300 flex-shrink-0"></div>
                     <select id="categoryFilter" class="bg-transparent text-xs sm:text-sm font-medium outline-none text-[#07162c] cursor-pointer flex-1 min-w-0 pr-1">
-                        <option value="all">すべての商品 (ALL)</option>
+                        <option value="all" selected="">すべての商品 (ALL)</option>
                         <option value="single">単品商品 (SINGLE)</option>
                         <option value="set">セット商品 (SET)</option>
+                    </select>
+                    <div class="h-5 w-px bg-gray-300 flex-shrink-0"></div>
+                    <select id="itemsPerPageSelect" title="表示件数" aria-label="表示件数" class="bg-transparent text-xs sm:text-sm font-bold outline-none text-[#07162c] cursor-pointer flex-shrink-0 pr-1">
+                        <option value="ALL">表示: All</option>
+                        <option value="10">表示: 10</option>
+                        <option value="30" selected="">表示: 30</option>
+                        <option value="50">表示: 50</option>
+                        <option value="100">表示: 100</option>
                     </select>
                     <button onclick="window.print()" class="bg-[#07162c] hover:bg-[#122b50] text-white px-2 sm:px-3 py-1.5 rounded-md text-[11px] sm:text-xs font-bold flex items-center gap-1 transition-colors whitespace-nowrap flex-shrink-0">
                         <svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor" style="display:inline-block;">
@@ -1308,7 +844,6 @@
                 ※ 本価格表はVIABLEの日本進出先行販売価格表です。大幅な為替変動や当社の事情により、価格が変更される場合がございます。
             </div>
 
-            <!-- Landscape Mode Category Button Bar -->
             <nav id="headerCategoryNav" class="header-category-nav" aria-label="Category Navigation"></nav>
         </div>
     </header>
@@ -1317,9 +852,7 @@
     <main class="py-4 sm:py-8 px-2.5 sm:px-4 max-w-7xl mx-auto min-h-screen flex flex-col justify-between pb-16">
         
         <div class="screen-only-view">
-            <!-- 화면에서 한 페이지당 최대 14개 상품(2열 x 7행) 표시 -->
             <div id="productGrid" class="grid-container grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-2 gap-3 sm:gap-4"></div>
-            <!-- 14개 초과 시 자동으로 표시되는 페이지네이션 컨트롤 -->
             <div id="paginationControls" class="pagination-wrap no-print" style="display: none;"></div>
         </div>
 
@@ -1336,9 +869,7 @@
                                 <h2 class="text-base sm:text-lg font-bold text-[#07162c] leading-tight truncate">発注書 (ORDER FORM)</h2>
                             </div>
                             <div class="order-btn-group no-print">
-                                <button type="button" onclick="resetOrderForm()" class="order-reset-btn">
-                                    RESET
-                                </button>
+                                <button type="button" onclick="resetOrderForm()" class="order-reset-btn">RESET</button>
                             </div>
                         </div>
                         <p class="order-header-desc">
@@ -1369,7 +900,7 @@
                         </table>
                     </div>
 
-                    <!-- 備考 (REMARKS) + 일본·한국 통합 우편번호 검색 버튼 -->
+                    <!-- 備考 (REMARKS) + 일본·한국 통합 우편번호 검색 -->
                     <div class="mb-3">
                         <div class="flex items-center justify-between gap-2 mb-1">
                             <label for="orderRemarks" class="text-[11px] font-bold text-[#07162c] uppercase tracking-wider">備考 (REMARKS)</label>
@@ -1413,23 +944,63 @@
                         </div>
                     </div>
 
-                    <!-- 하단 업로드 버튼 -->
-                    <div class="bottom-upload-group no-print">
-                        <button type="button" id="githubCodeCommitBtn" style="display: none;" onclick="openCommitCodeModal()" class="order-upload-btn js-github-code-btn" disabled="">
+                    <!-- 하단 발주서 파일 저장 영역 (PDF / Excel / 텍스트 저장 전용) -->
+                    <div class="order-save-bar no-print">
+                        <div class="order-save-label">
                             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-                                <polyline points="16 18 22 12 16 6"></polyline>
-                                <polyline points="8 6 2 12 8 18"></polyline>
+                                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+                                <polyline points="7 10 12 15 17 10"></polyline>
+                                <line x1="12" y1="15" x2="12" y2="3"></line>
                             </svg>
-                            <span>price.html コードをGitHubに反映 (Commit)</span>
-                        </button>
-                        <button type="button" onclick="uploadOrderToGoogleDrive()" class="order-gdrive-btn js-gdrive-upload-btn">
-                            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-                                <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"></path>
-                                <line x1="12" y1="11" x2="12" y2="17"></line>
-                                <polyline points="9 14 12 11 15 14"></polyline>
-                            </svg>
-                            <span>Google Driveにアップロード (Docs+Sheet)</span>
-                        </button>
+                            <span>発注書ファイル保存:</span>
+                        </div>
+                        <div class="order-save-btns">
+                            <button type="button" onclick="downloadOrderAttachmentOnly('pdf')" class="order-download-btn pdf-dl js-pdf-dl-btn" title="発注書PDF(.pdf)を端末に保存">
+                                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                                    <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
+                                    <polyline points="14 2 14 8 20 8"></polyline>
+                                </svg>
+                                <span>PDF保存 (.pdf)</span>
+                            </button>
+                            <button type="button" onclick="downloadOrderAttachmentOnly('excel')" class="order-download-btn excel-dl js-excel-dl-btn" title="発注書Excelシート(.xlsx)を端末に保存">
+                                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                                    <rect x="3" y="3" width="18" height="18" rx="2" ry="2"></rect>
+                                    <line x1="3" y1="9" x2="21" y2="9"></line>
+                                    <line x1="9" y1="21" x2="9" y2="9"></line>
+                                </svg>
+                                <span>Excel保存 (.xlsx)</span>
+                            </button>
+                            <button type="button" onclick="downloadOrderAttachmentOnly('txt')" class="order-download-btn txt-dl js-txt-dl-btn" title="発注書テキスト(.txt)を端末に保存">
+                                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                                    <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
+                                    <polyline points="14 2 14 8 20 8"></polyline>
+                                    <line x1="16" y1="13" x2="8" y2="13"></line>
+                                    <line x1="16" y1="17" x2="8" y2="17"></line>
+                                </svg>
+                                <span>テキスト保存 (.txt)</span>
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- 로컬 관리자 전용 GitHub 원클릭 코드 반영 바 (실제 배포 사이트에서는 절대 표시되지 않음) -->
+                    <div id="adminGithubDeployBar" class="admin-github-bar no-print" style="display: none;">
+                        <div class="admin-github-info">
+                            <span class="admin-badge">LOCAL DEV</span>
+                            <span>로컬 전용 GitHub 동기화 (배포 사이트에서는 자동 숨김)</span>
+                        </div>
+                        <div class="admin-github-actions">
+                            <button type="button" onclick="openGithubTokenConfigModal()" class="github-token-cfg-btn" title="GitHub 토큰(PAT) 변경·재설정">
+                                <span>⚙️ 토큰 설정</span>
+                            </button>
+                            <button type="button" id="githubOneClickPushBtn" onclick="oneClickPushToGitHub()" class="github-oneclick-btn js-github-push-btn" disabled="">
+                                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+                                    <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+                                    <polyline points="17 8 12 3 7 8"></polyline>
+                                    <line x1="12" y1="3" x2="12" y2="15"></line>
+                                </svg>
+                                <span>GitHub 원클릭 반영</span>
+                            </button>
+                        </div>
                     </div>
                 </div>
             </div>
@@ -1461,7 +1032,7 @@
         </div>
     </div>
 
-    <!-- 상태 표시 및 커밋 입력 전용 모달 -->
+    <!-- 발송 상태 표시 전용 모달 -->
     <div id="uploadStatusModal" class="upload-modal-overlay no-print" onclick="if(event.target === this) closeUploadModal()">
         <div class="upload-modal-card">
             <button type="button" class="upload-modal-close" onclick="closeUploadModal()" aria-label="닫기">
@@ -1486,7 +1057,6 @@
             <h2 style="font-size:16px;font-weight:800;color:#07162c;margin-bottom:2px;">郵便番号・住所検索 (우편번호 검색)</h2>
             <p style="font-size:11px;color:#64748b;">検索する国を選択してください (검색할 국가를 선택해 주세요)</p>
 
-            <!-- 국가 선택 탭 -->
             <div class="postcode-tabs">
                 <button type="button" id="tabBtnJP" class="postcode-tab-btn active" onclick="switchPostcodeCountryTab('JP')">
                     <span>🇯🇵 日本の住所から郵便番号検索</span>
@@ -1523,12 +1093,12 @@
                 </div>
 
                 <div style="display:flex;justify-content:flex-end;gap:8px;">
-                    <button type="button" class="upload-modal-confirm-btn" style="background-color:#94a3b8;margin-top:0;" onclick="closePostcodeSelectorModal()">キャンセル</button>
+                    <button type="button" class="upload-modal-confirm-btn" style="background-color:#94a3b8;color:#ffffff;margin-top:0;" onclick="closePostcodeSelectorModal()">キャンセル</button>
                     <button type="button" class="upload-modal-confirm-btn" style="background-color:#0A192F;color:#D4AF37;margin-top:0;" onclick="applyJapanAddressToRemarks()">備考欄に入力する (입력)</button>
                 </div>
             </div>
 
-            <!-- 🇰🇷 한국 우편번호 검색 패널 (카카오 우편번호 내장 뷰) -->
+            <!-- 🇰🇷 한국 우편번호 검색 패널 -->
             <div id="postcodePanelKR" style="display:none;">
                 <p style="font-size:11px;color:#475569;margin-bottom:8px;">도로명이나 지번 주소를 검색한 뒤 선택하시면 비고(REMARKS)란에 즉시 자동 입력됩니다.</p>
                 <div id="krDaumPostcodeEmbed" class="kr-daum-embed-wrap"></div>
@@ -1596,33 +1166,21 @@
             { id: 106, name: "セルビア [A] 176 コレクション セット", category: "Skin Care", image: "img/product_v6000.webp", detailPage: "V_6000.html", price: 260000, desc: "ミソロジー クリエーション アンプル 6ml×20ea入り 10box / The Original Premium Ampoule 6ml×10ea入り 1box", itemType: 'set' },
             { id: 107, name: "セルビア [B] 176 コレクション セット", category: "Skin Care", image: "img/product_v6001.webp", detailPage: "V_6001.html", price: 260000, desc: "ミソロジー クリエーション アンプル 6ml×20ea入り 8box / The Original Premium Ampoule 6ml×10ea入り 1box / SHUSPELL (シュスペル) エアーセラピー [専用デバイス] 1ea", itemType: 'set' },
             { id: 108, name: "セルビア [C] 176 コレクション セット", category: "Inner Beauty", image: "img/product_v6002.webp", detailPage: "V_6002.html", price: 260000, desc: "宮愛 (グンエ) 1.5g×10ea入り 8box", itemType: 'set' },
-            { id: 109, name: "スカルピア [D] 176 スカルプ セット", category: "Hair Care", image: "img/product_v6003.webp", detailPage: "V_6003.html", price: 260000, desc: "スカルピア プラス アンプル STEP1 6ml×7ea, STEP2 6ml×7ea / 10box / スカルピア クロマ デバイス 1ea / スカルピア リペア プラス ヘアパック 1ea / スカルピア ディープ セラピー ブラストリートメント 1ea / スカルピア プレミアム ヘアケア シャンプー 1ea", itemType: 'set' },
-            { id: 110, name: "スカルピア [E] 176 スカルプ セット", category: "Hair Care", image: "img/product_v6009.webp", detailPage: "V_6009.html", price: 260000, desc: "スカルピア プラス アンプル STEP1 6ml×7ea, STEP2 6ml×7ea / 14box", itemType: 'set' },
+            { id: 109, name: "スカルピア [D] 176 スカルプ セット", category: "Hair Care", image: "img/product_v6003.webp", detailPage: "V_6003.html", price: 220000, desc: "スカルピア プラス アンプル STEP1 6ml×7ea, STEP2 6ml×7ea / 10box / スカルピア クロマ デバイス 1ea / スカルピア リペア プラス ヘアパック 1ea / スカルピア ディープ セラピー ブラストリートメント 1ea / スカルピア プレミアム ヘアケア シャンプー 1ea", itemType: 'set' },
+            { id: 110, name: "スカルピア [E] 176 スカルプ セット", category: "Hair Care", image: "img/product_v6009.webp", detailPage: "V_6009.html", price: 220000, desc: "スカルピア プラス アンプル STEP1 6ml×7ea, STEP2 6ml×7ea / 14box", itemType: 'set' },
             { id: 111, name: "Dr.Oligo オリジナル セット", category: "Device", image: "img/product_v6707.webp", detailPage: "V_6707.html", price: 550000, desc: "Dr.Oligo メインコントローラー 1ea, Face用ハンドピース 1ea, Body用ハンドピース 1ea, Footプレート 1ea / セルビア ピュア マルチ ニュートリエント ジェル 10ea", itemType: 'set' },
-            { id: 112, name: "セルビア [F] お試しセット", category: "Skin Care", image: "img/product_v9999.webp", detailPage: "V_3000.html", price: 150000, desc: "ミソロジー クリエーション アンプル 6ml×20ea入り 4box / SHUSPELL (シュスペル) エアーセラピー [専用デバイス] 1ea", itemType: 'set' }
+            { id: 112, name: "セルビア [F] お試しセット", category: "Skin Care", image: "img/product_v9999.webp", detailPage: "V_9999.html", price: 150000, desc: "ミソロジー クリエーション アンプル 6ml×20ea入り 4box / SHUSPELL (シュスペル) エアーセラピー [専用デバイス] 1ea", itemType: 'set' }
         ];
 
         const productCodeMap = {};
         productsData.forEach(p => {
             if (p.detailPage) {
                 const digits = p.detailPage.replace(/\D/g, '');
-                if (digits) {
-                    productCodeMap[digits] = p;
-                }
+                if (digits) productCodeMap[digits] = p;
             }
         });
 
-        const categoryOrder = [
-            "Skin Care",
-            "Hair Care",
-            "Inner Beauty",
-            "Body Care",
-            "Health Care",
-            "Fragrance",
-            "Device",
-            "Accessory"
-        ];
-
+        const categoryOrder = ["Skin Care", "Hair Care", "Inner Beauty", "Body Care", "Health Care", "Fragrance", "Device", "Accessory"];
         const categories = [...new Set(productsData.map(p => p.category))].sort((a, b) => {
             let indexA = categoryOrder.indexOf(a);
             let indexB = categoryOrder.indexOf(b);
@@ -1631,8 +1189,8 @@
             return indexA - indexB;
         });
 
-        // ★ 한 페이지당 최대 표시 상품 수: 14개
-        const MAX_ITEMS_PER_PAGE = 14;
+        const PRINT_ITEMS_PER_PAGE = 14; // A4 인쇄 시에는 1페이지 7행x2열(14개) 레이아웃 유지
+        let screenItemsPerPage = 30;     // 화면 표시 개수 기본값: 30
         let currentPage = 1;
         let selectedCategory = 'ALL';
         const selectedOrderCodes = new Set();
@@ -1641,6 +1199,7 @@
         const grid = document.getElementById('productGrid');
         const paginationContainer = document.getElementById('paginationControls');
         const filter = document.getElementById('categoryFilter');
+        const itemsPerPageSelect = document.getElementById('itemsPerPageSelect');
         const count = document.getElementById('totalCount');
         const modal = document.getElementById('detailModal');
         const iframe = document.getElementById('detailIframe');
@@ -1651,10 +1210,48 @@
 
         const formatNumber = (num) => num === '-' || num === undefined ? '-' : num.toLocaleString();
 
-        // =========================================================
-        // 업로드 상태 모달(Modal) 표시 및 닫기 제어 함수
-        // =========================================================
-        window.showUploadModal = (type, title, fileName = '', previewText = '', subMessage = '') => {
+        // 상태 안내 모달 제어 (자동 닫힘 없음 + 발주 내역 텍스트 복사 버튼 지원)
+        let currentModalPreviewText = '';
+
+        window.copyModalPreviewText = async (btnEl) => {
+            if (!currentModalPreviewText) return;
+
+            const showCopiedFeedback = () => {
+                if (!btnEl) return;
+                btnEl.classList.add('copied');
+                const labelSpan = btnEl.querySelector('.js-copy-btn-label');
+                if (labelSpan) labelSpan.innerText = '✓ 복사 완료! (コピー完了)';
+                setTimeout(() => {
+                    btnEl.classList.remove('copied');
+                    if (labelSpan) labelSpan.innerText = 'テキストコピー (텍스트 복사)';
+                }, 2000);
+            };
+
+            try {
+                if (navigator.clipboard && navigator.clipboard.writeText) {
+                    await navigator.clipboard.writeText(currentModalPreviewText);
+                    showCopiedFeedback();
+                    return;
+                }
+            } catch (e) {}
+
+            // 로컬(file://) 환경 등을 위한 안전한 클립보드 폴백 복사
+            try {
+                const tempTa = document.createElement('textarea');
+                tempTa.value = currentModalPreviewText;
+                tempTa.style.cssText = 'position:fixed;left:-9999px;top:0;opacity:0;';
+                document.body.appendChild(tempTa);
+                tempTa.focus();
+                tempTa.select();
+                document.execCommand('copy');
+                document.body.removeChild(tempTa);
+                showCopiedFeedback();
+            } catch (err) {
+                alert('텍스트 복사에 실패했습니다. 미리보기 영역을 직접 드래그하여 복사해 주세요.');
+            }
+        };
+
+        window.showUploadModal = (type, title, targetLabel = '', previewText = '', subMessage = '') => {
             const modalOverlay = document.getElementById('uploadStatusModal');
             const modalBody = document.getElementById('uploadModalBody');
             if (!modalOverlay || !modalBody) return;
@@ -1664,28 +1261,47 @@
                 uploadModalTimer = null;
             }
 
+            currentModalPreviewText = previewText || '';
+
+            const safePreviewHtml = String(previewText || '')
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;');
+
             if (type === 'loading') {
                 modalBody.innerHTML = `
-                    <div class="w-10 h-10 border-4 border-gray-200 border-t-[#1a73e8] rounded-full animate-spin mx-auto mb-3"></div>
+                    <div class="w-10 h-10 border-4 border-gray-200 border-t-[#0A192F] rounded-full animate-spin mx-auto mb-3"></div>
                     <h3 class="text-base font-bold text-[#07162c] mb-1">${title}</h3>
                     <p class="text-xs text-gray-500">${subMessage || '잠시만 기다려 주세요...'}</p>
                 `;
             } else if (type === 'success') {
+                const copyBtnHtml = previewText ? `
+                    <button type="button" class="upload-modal-copy-btn" onclick="copyModalPreviewText(this)">
+                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                            <rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect>
+                            <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path>
+                        </svg>
+                        <span class="js-copy-btn-label">テキストコピー (텍스트 복사)</span>
+                    </button>
+                ` : '';
+
                 modalBody.innerHTML = `
-                    <h2 style="color:#1a73e8;font-size:18px;font-weight:800;margin-bottom:8px;">✅ ${title}</h2>
-                    ${fileName ? `<p style="font-size:12px;color:#1e293b;margin-bottom:6px;"><b>대상:</b> ${fileName}</p>` : ''}
-                    ${previewText ? `<pre class="upload-preview-box">${previewText}</pre>` : ''}
-                    <p style="font-size:12px;color:#64748b;line-height:1.5;">${subMessage || '이 창은 2.5초 후 자동으로 닫힙니다.'}</p>
-                    <button type="button" class="upload-modal-confirm-btn" onclick="closeUploadModal()">확인</button>
+                    <h2 style="color:#0A192F;font-size:18px;font-weight:800;margin-bottom:8px;">✅ ${title}</h2>
+                    ${targetLabel ? `<p style="font-size:12px;color:#1e293b;margin-bottom:6px;"><b>저장 파일:</b> ${targetLabel}</p>` : ''}
+                    ${previewText ? `<pre class="upload-preview-box">${safePreviewHtml}</pre>` : ''}
+                    ${subMessage ? `<p style="font-size:12px;color:#64748b;line-height:1.5;">${subMessage}</p>` : ''}
+                    <div class="upload-modal-btn-row">
+                        ${copyBtnHtml}
+                        <button type="button" class="upload-modal-confirm-btn" onclick="closeUploadModal()">確認 (닫기)</button>
+                    </div>
                 `;
-                uploadModalTimer = setTimeout(() => {
-                    closeUploadModal();
-                }, 2500);
             } else if (type === 'error') {
                 modalBody.innerHTML = `
                     <h2 style="color:#d93025;font-size:17px;font-weight:800;margin-bottom:8px;">❌ ${title}</h2>
                     <p style="font-size:12px;color:#475569;line-height:1.5;margin-bottom:12px;white-space:pre-wrap;">${subMessage}</p>
-                    <button type="button" class="upload-modal-confirm-btn" style="background-color:#475569;" onclick="closeUploadModal()">닫기</button>
+                    <div class="upload-modal-btn-row">
+                        <button type="button" class="upload-modal-confirm-btn" style="background-color:#475569;color:#ffffff;" onclick="closeUploadModal()">닫기</button>
+                    </div>
                 `;
             }
 
@@ -1698,9 +1314,7 @@
                 uploadModalTimer = null;
             }
             const modalOverlay = document.getElementById('uploadStatusModal');
-            if (modalOverlay) {
-                modalOverlay.classList.remove('active');
-            }
+            if (modalOverlay) modalOverlay.classList.remove('active');
         };
 
         window.syncPrintMirrors = () => {
@@ -1723,7 +1337,7 @@
         window.addEventListener('beforeprint', window.syncPrintMirrors);
 
         // =========================================================
-        // 🇯🇵 일본(주소➔우편번호 검색) / 🇰🇷 한국 통합 우편번호 검색 모달 제어 로직
+        // 🇯🇵 일본 / 🇰🇷 한국 통합 우편번호 검색 모달 제어 로직
         // =========================================================
         const appendAddressToRemarks = (formattedAddress) => {
             const remarksEl = document.getElementById('orderRemarks');
@@ -1744,9 +1358,7 @@
 
         window.closePostcodeSelectorModal = () => {
             const modalOverlay = document.getElementById('postcodeSelectorModal');
-            if (modalOverlay) {
-                modalOverlay.classList.remove('active');
-            }
+            if (modalOverlay) modalOverlay.classList.remove('active');
         };
 
         window.switchPostcodeCountryTab = (country) => {
@@ -1773,7 +1385,6 @@
             }
         };
 
-        // 🇯🇵 일본 주소를 입력하여 우편번호(〒)와 상세 지역 목록을 찾는 함수 (HeartRails Geo API JSONP + zipcloud 지원)
         window.searchJapanPostcodeByAddress = async () => {
             const queryInput = document.getElementById('jpAddressQueryInput');
             const statusMsg = document.getElementById('jpZipStatusMsg');
@@ -1787,13 +1398,11 @@
             }
 
             const digitsOnly = rawQuery.replace(/\D/g, '');
-
             statusMsg.style.color = '#1a73e8';
             statusMsg.innerText = '🔍 住所から郵便番号を検索しています...';
             resultList.style.display = 'none';
             resultList.innerHTML = '';
 
-            // 1) 7자리 숫자(우편번호)를 입력한 경우에는 zipcloud로 즉시 조회
             if (digitsOnly.length === 7 && /^[\d\-〒\s]+$/.test(rawQuery)) {
                 try {
                     const res = await fetch(`https://zipcloud.ibsnet.co.jp/api/search?zipcode=${digitsOnly}`);
@@ -1808,7 +1417,6 @@
                 } catch (e) {}
             }
 
-            // 2) 주소 키워드(예: 新宿区新宿, 東京都港区六本木, 大阪市中央区 등)로 우편번호 검색 (HeartRails Geo API - JSONP 지원)
             const cleanKeyword = rawQuery.replace(/^(東京都|北海道|大阪府|京都府|.{2,3}県)/, '').trim() || rawQuery;
 
             const callHeartRailsJSONP = (kw) => new Promise((resolve) => {
@@ -1859,10 +1467,7 @@
                     const key = `${loc.postal}_${fullAddr}`;
                     if (!seen.has(key)) {
                         seen.add(key);
-                        candidates.push({
-                            postal: String(loc.postal).replace(/\D/g, ''),
-                            fullAddr: fullAddr
-                        });
+                        candidates.push({ postal: String(loc.postal).replace(/\D/g, ''), fullAddr: fullAddr });
                     }
                 });
 
@@ -1949,7 +1554,6 @@
             closePostcodeSelectorModal();
         };
 
-        // 🇰🇷 한국 우편번호 검색 (모달 내장형 카카오 우편번호 서비스)
         window.renderKoreanPostcodeEmbed = () => {
             const embedContainer = document.getElementById('krDaumPostcodeEmbed');
             if (!embedContainer) return;
@@ -1966,19 +1570,11 @@
                 oncomplete: function(data) {
                     let addr = data.userSelectedType === 'R' ? data.roadAddress : data.jibunAddress;
                     let extraAddr = '';
-
                     if (data.userSelectedType === 'R') {
-                        if (data.bname !== '' && /[동|로|가]$/g.test(data.bname)) {
-                            extraAddr += data.bname;
-                        }
-                        if (data.buildingName !== '' && data.apartment === 'Y') {
-                            extraAddr += (extraAddr !== '' ? ', ' + data.buildingName : data.buildingName);
-                        }
-                        if (extraAddr !== '') {
-                            extraAddr = ' (' + extraAddr + ')';
-                        }
+                        if (data.bname !== '' && /[동|로|가]$/g.test(data.bname)) extraAddr += data.bname;
+                        if (data.buildingName !== '' && data.apartment === 'Y') extraAddr += (extraAddr !== '' ? ', ' + data.buildingName : data.buildingName);
+                        if (extraAddr !== '') extraAddr = ' (' + extraAddr + ')';
                     }
-
                     const formattedAddress = `[우편번호: ${data.zonecode}] ${addr}${extraAddr} `;
                     appendAddressToRemarks(formattedAddress);
                     closePostcodeSelectorModal();
@@ -1989,29 +1585,19 @@
         window.handleOrderDateInput = (inputEl) => {
             const val = inputEl.value.trim();
             const currentYear = new Date().getFullYear();
-
             if (/^\d{4}$/.test(val)) {
-                const mm = val.substring(0, 2);
-                const dd = val.substring(2, 4);
-                inputEl.value = `${currentYear}-${mm}-${dd}`;
+                inputEl.value = `${currentYear}-${val.substring(0, 2)}-${val.substring(2, 4)}`;
             } else if (/^\d{8}$/.test(val)) {
-                const yyyy = val.substring(0, 4);
-                const mm = val.substring(4, 6);
-                const dd = val.substring(6, 8);
-                inputEl.value = `${yyyy}-${mm}-${dd}`;
+                inputEl.value = `${val.substring(0, 4)}-${val.substring(4, 6)}-${val.substring(6, 8)}`;
             }
             syncPrintMirrors();
         };
 
         window.formatOrderDateOnBlur = (inputEl) => {
             const val = inputEl.value.trim();
-            if (!val) {
-                syncPrintMirrors();
-                return;
-            }
+            if (!val) { syncPrintMirrors(); return; }
             const currentYear = new Date().getFullYear();
             const digits = val.replace(/\D/g, '');
-
             if (digits.length === 4) {
                 inputEl.value = `${currentYear}-${digits.substring(0, 2)}-${digits.substring(2, 4)}`;
             } else if (digits.length === 3) {
@@ -2030,20 +1616,13 @@
                 return;
             }
             const digits = val.replace(/\D/g, '');
-            if (digits) {
-                inputEl.value = 'VK-' + digits;
-            }
+            if (digits) inputEl.value = 'VK-' + digits;
             syncPrintMirrors();
         };
 
         window.formatCustomerIdOnBlur = (inputEl) => {
-            const val = inputEl.value.trim();
-            const digits = val.replace(/\D/g, '');
-            if (digits) {
-                inputEl.value = 'VK-' + digits;
-            } else {
-                inputEl.value = '';
-            }
+            const digits = inputEl.value.trim().replace(/\D/g, '');
+            inputEl.value = digits ? 'VK-' + digits : '';
             syncPrintMirrors();
         };
 
@@ -2083,11 +1662,9 @@
 
         window.addEventListener('resize', syncViewportPositions);
         window.addEventListener('orientationchange', () => setTimeout(syncViewportPositions, 100));
-        if (window.visualViewport) {
-            window.visualViewport.addEventListener('resize', syncViewportPositions);
-        }
+        if (window.visualViewport) window.visualViewport.addEventListener('resize', syncViewportPositions);
 
-        // 発注書（15行）の生成
+        // 발주서 15행 초기화
         const initOrderTable = () => {
             const tbody = document.getElementById('orderTableBody');
             let rowsHTML = '';
@@ -2115,10 +1692,7 @@
         const syncSelectedCodesFromTable = () => {
             selectedOrderCodes.clear();
             document.querySelectorAll('#orderTableBody tr').forEach(tr => {
-                const digits = tr.dataset.codeDigits;
-                if (digits) {
-                    selectedOrderCodes.add(digits);
-                }
+                if (tr.dataset.codeDigits) selectedOrderCodes.add(tr.dataset.codeDigits);
             });
             updateProductCardsSelectionUI();
         };
@@ -2129,7 +1703,6 @@
                 const btnLabel = card.querySelector('.select-btn-label');
                 const btnIcon = card.querySelector('.select-btn-icon');
                 if (!digits) return;
-
                 if (selectedOrderCodes.has(digits)) {
                     card.classList.add('selected-for-order');
                     if (btnLabel) btnLabel.innerText = '選択中';
@@ -2145,7 +1718,6 @@
         window.toggleProductOrder = (event, digits) => {
             event.stopPropagation();
             if (!digits) return;
-
             const rows = Array.from(document.querySelectorAll('#orderTableBody tr'));
             const existingRow = rows.find(tr => tr.dataset.codeDigits === digits);
 
@@ -2162,7 +1734,6 @@
                 codeInput.value = digits;
                 handleCodeInput(codeInput);
             }
-
             syncSelectedCodesFromTable();
         };
 
@@ -2179,12 +1750,11 @@
         const compactOrderRows = () => {
             const rows = Array.from(document.querySelectorAll('#orderTableBody tr'));
             const activeData = [];
-
             rows.forEach(tr => {
                 const codeVal = tr.querySelector('.code-input').value.trim();
                 if (codeVal) {
                     activeData.push({
-                        codeVal: codeVal,
+                        codeVal,
                         nameVal: tr.querySelector('.name-input').value,
                         unitPrice: tr.dataset.unitPrice,
                         codeDigits: tr.dataset.codeDigits,
@@ -2208,7 +1778,6 @@
                     clearOrderRow(tr);
                 }
             });
-
             calculateGrandTotal();
         };
 
@@ -2219,7 +1788,6 @@
             const qtyInput = tr.querySelector('.qty-input');
 
             let val = inputEl.value.trim();
-
             if (/^\d{4}$/.test(val)) {
                 val = 'V-' + val;
                 inputEl.value = val;
@@ -2236,10 +1804,7 @@
                     nameInput.value = product.name;
                     tr.dataset.unitPrice = product.price;
                     priceCell.innerText = '¥' + formatNumber(product.price);
-
-                    if (!qtyInput.value || parseInt(qtyInput.value, 10) === 0) {
-                        qtyInput.value = 1;
-                    }
+                    if (!qtyInput.value || parseInt(qtyInput.value, 10) === 0) qtyInput.value = 1;
                 } else {
                     nameInput.value = '該当商品なし';
                     tr.dataset.unitPrice = 0;
@@ -2256,8 +1821,7 @@
         };
 
         window.formatCodeOnBlur = (inputEl) => {
-            const val = inputEl.value.trim();
-            const match = val.match(/^(?:V[-_]?)?(\d{4})$/i);
+            const match = inputEl.value.trim().match(/^(?:V[-_]?)?(\d{4})$/i);
             if (match) {
                 inputEl.value = 'V-' + match[1];
                 handleCodeInput(inputEl);
@@ -2265,41 +1829,26 @@
         };
 
         window.handleQtyInput = (qtyEl) => {
-            const tr = qtyEl.closest('tr');
-            updateRowAndTotal(tr);
+            updateRowAndTotal(qtyEl.closest('tr'));
         };
 
         const updateRowAndTotal = (tr) => {
             const unitPrice = parseInt(tr.dataset.unitPrice || '0', 10);
             const qtyVal = parseInt(tr.querySelector('.qty-input').value || '0', 10);
             const subtotalCell = tr.querySelector('.subtotal-cell');
-
-            if (unitPrice > 0 && qtyVal > 0) {
-                const subtotal = unitPrice * qtyVal;
-                subtotalCell.innerText = '¥' + formatNumber(subtotal);
-            } else {
-                subtotalCell.innerText = '';
-            }
-
+            subtotalCell.innerText = (unitPrice > 0 && qtyVal > 0) ? ('¥' + formatNumber(unitPrice * qtyVal)) : '';
             calculateGrandTotal();
         };
 
         const calculateGrandTotal = () => {
             let grandTotal = 0;
             let totalQty = 0;
-
             document.querySelectorAll('#orderTableBody tr').forEach(tr => {
                 const unitPrice = parseInt(tr.dataset.unitPrice || '0', 10);
                 const qty = parseInt(tr.querySelector('.qty-input').value || '0', 10);
-
-                if (qty > 0) {
-                    totalQty += qty;
-                }
-                if (unitPrice > 0 && qty > 0) {
-                    grandTotal += unitPrice * qty;
-                }
+                if (qty > 0) totalQty += qty;
+                if (unitPrice > 0 && qty > 0) grandTotal += unitPrice * qty;
             });
-
             document.getElementById('orderTotalQty').innerText = formatNumber(totalQty);
             document.getElementById('orderGrandTotal').innerText = '¥' + formatNumber(grandTotal);
         };
@@ -2308,20 +1857,14 @@
             initOrderTable();
             calculateGrandTotal();
             syncSelectedCodesFromTable();
-            const dateEl = document.getElementById('orderDate');
-            const remarksEl = document.getElementById('orderRemarks');
-            const nameEl = document.getElementById('customerName');
-            const idEl = document.getElementById('customerIdCode');
-            if (dateEl) dateEl.value = '';
-            if (remarksEl) remarksEl.value = '';
-            if (nameEl) nameEl.value = '';
-            if (idEl) idEl.value = '';
+            ['orderDate', 'orderRemarks', 'customerName', 'customerIdCode'].forEach(id => {
+                const el = document.getElementById(id);
+                if (el) el.value = '';
+            });
             syncPrintMirrors();
         };
 
-        // =========================================================
-        // 단가(price), 수량(qty), 소계(subtotal)를 모두 수집하는 함수
-        // =========================================================
+        // 발주서 데이터 수집
         const collectOrderFormData = () => {
             const items = [];
             document.querySelectorAll('#orderTableBody tr').forEach(tr => {
@@ -2352,11 +1895,9 @@
             };
         };
 
-        // =========================================================
-        // 주문일, 주문자명, 식별코드(VK-...), 단가(単価), 수량, 소계, 비고란이 모두 포함된 발주서 텍스트 생성 함수
-        // =========================================================
+        // 발주서 텍스트 포맷 생성 (주문자명, 식별코드, 단가, 수량, 소계, 비고 모두 포함)
         const formatOrderDataToText = (orderData) => {
-            const dateStr = (orderData.date || new Date().toISOString()).slice(0, 19);
+            const dateStr = (orderData.date || new Date().toISOString()).slice(0, 19).replace('T', ' ');
             const orderDateVal = orderData.orderDate || dateStr.slice(0, 10);
             const customerNameVal = orderData.customerName || '-';
             const customerIdVal = orderData.customerIdCode || '-';
@@ -2387,18 +1928,504 @@
                 lines.push(`[備考 (REMARKS)]`);
                 lines.push(remarksVal);
             }
-
             return lines.join('\n');
         };
 
         // =========================================================
-        // 1. 업데이트된 price.html 코드와 커밋 내용을 GitHub 저장소(pod4834/cellvia-price)에 직접 반영하는 함수
+        // ★ 발주서 PDF(.pdf), Excel(.xlsx), 텍스트(.txt) 파일 변환 및 저장 로직
         // =========================================================
-        const getCleanPageSourceHTML = () => {
+        const escapeHtmlSafe = (str) => String(str || '')
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;');
+
+        // 1) 정식 Excel 워크북(.xlsx) 생성 함수 (셀 병합·정렬·테두리·수식 완비, 오프라인 시 .xls 자동 폴백)
+        const generateOrderExcelArtifact = async (orderData, baseName) => {
+            const rawDate = orderData.date || new Date().toISOString();
+            const dateStr = rawDate.slice(0, 19).replace('T', ' ');
+            const orderDateVal = orderData.orderDate || dateStr.slice(0, 10);
+            const customerNameVal = orderData.customerName || '-';
+            const customerIdVal = orderData.customerIdCode || '-';
+            const remarksVal = orderData.remarks || '-';
+
+            if (window.ExcelJS) {
+                const workbook = new window.ExcelJS.Workbook();
+                const sheet = workbook.addWorksheet('発注書 (ORDER)', {
+                    views: [{ showGridLines: true }]
+                });
+
+                sheet.columns = [
+                    { key: 'no', width: 8 },
+                    { key: 'code', width: 15 },
+                    { key: 'name', width: 44 },
+                    { key: 'price', width: 22 },
+                    { key: 'qty', width: 12 },
+                    { key: 'sub', width: 20 }
+                ];
+
+                const thinBorder = {
+                    top: { style: 'thin', color: { argb: 'FFCBD5E1' } },
+                    left: { style: 'thin', color: { argb: 'FFCBD5E1' } },
+                    bottom: { style: 'thin', color: { argb: 'FFCBD5E1' } },
+                    right: { style: 'thin', color: { argb: 'FFCBD5E1' } }
+                };
+
+                // [1행] 타이틀 배너
+                sheet.mergeCells('A1:F1');
+                const titleCell = sheet.getCell('A1');
+                titleCell.value = 'VIABLE 発注書 (ORDER FORM)';
+                titleCell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF0A192F' } };
+                titleCell.font = { name: 'Meiryo', size: 14, bold: true, color: { argb: 'FFD4AF37' } };
+                titleCell.alignment = { vertical: 'middle', horizontal: 'center' };
+                sheet.getRow(1).height = 32;
+
+                // [2~3행] 주문자 정보 (셀 병합으로 라벨·값 잘림 완벽 방지)
+                sheet.mergeCells('A2:B2');
+                sheet.mergeCells('E2:F2');
+                sheet.mergeCells('A3:B3');
+                sheet.mergeCells('E3:F3');
+
+                sheet.getCell('A2').value = '作成日時 (Date)';
+                sheet.getCell('C2').value = dateStr;
+                sheet.getCell('D2').value = '注文日 (Order Date)';
+                sheet.getCell('E2').value = orderDateVal;
+
+                sheet.getCell('A3').value = 'ご注文者名 (Name)';
+                sheet.getCell('C3').value = customerNameVal;
+                sheet.getCell('D3').value = '識別コード (ID Code)';
+                sheet.getCell('E3').value = customerIdVal;
+
+                ['A2', 'D2', 'A3', 'D3'].forEach(addr => {
+                    const c = sheet.getCell(addr);
+                    c.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFF1F5F9' } };
+                    c.font = { name: 'Meiryo', size: 10, bold: true, color: { argb: 'FF0F172A' } };
+                    c.alignment = { vertical: 'middle', horizontal: 'center', wrapText: true };
+                });
+
+                ['C2', 'E2', 'C3', 'E3'].forEach(addr => {
+                    const c = sheet.getCell(addr);
+                    c.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFFFFFFF' } };
+                    c.font = { name: 'Meiryo', size: 10, bold: addr === 'E3', color: { argb: addr === 'E3' ? 'FF07162C' : 'FF1E293B' } };
+                    c.alignment = { vertical: 'middle', horizontal: 'left', wrapText: true };
+                });
+
+                for (let r = 2; r <= 3; r++) {
+                    sheet.getRow(r).height = 24;
+                    for (let col = 1; col <= 6; col++) {
+                        sheet.getCell(r, col).border = thinBorder;
+                    }
+                }
+                sheet.getRow(4).height = 10;
+
+                // [5행] 상품 테이블 헤더
+                const headerLabels = ['No.', 'コード (Code)', '商品名 (Product Name)', '単価 (Price)', '数量 (Qty)', '小計 (Subtotal)'];
+                const headerRow = sheet.getRow(5);
+                headerRow.values = headerLabels;
+                headerRow.height = 26;
+                for (let col = 1; col <= 6; col++) {
+                    const cell = sheet.getCell(5, col);
+                    cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF0A192F' } };
+                    cell.font = { name: 'Meiryo', size: 10, bold: true, color: { argb: 'FFFFFFFF' } };
+                    cell.alignment = { vertical: 'middle', horizontal: 'center', wrapText: true };
+                    cell.border = thinBorder;
+                }
+
+                // [6행~] 상품 내역 데이터
+                const startRow = 6;
+                orderData.items.forEach((it, idx) => {
+                    const rIdx = startRow + idx;
+                    const pNum = Number(String(it.price || '0').replace(/[^\d]/g, '')) || 0;
+                    const qNum = Number(String(it.qty || '0').replace(/[^\d]/g, '')) || 0;
+                    const row = sheet.getRow(rIdx);
+                    row.height = 23;
+
+                    sheet.getCell(rIdx, 1).value = idx + 1;
+                    sheet.getCell(rIdx, 2).value = it.code || '';
+                    sheet.getCell(rIdx, 3).value = it.name || '';
+                    sheet.getCell(rIdx, 4).value = pNum;
+                    sheet.getCell(rIdx, 5).value = qNum;
+                    sheet.getCell(rIdx, 6).value = { formula: `D${rIdx}*E${rIdx}`, result: pNum * qNum };
+
+                    const zebraBg = idx % 2 === 1 ? 'FFF8FAFC' : 'FFFFFFFF';
+                    for (let col = 1; col <= 6; col++) {
+                        const cell = sheet.getCell(rIdx, col);
+                        cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: zebraBg } };
+                        cell.border = thinBorder;
+                        cell.font = {
+                            name: 'Meiryo',
+                            size: 10,
+                            bold: (col === 2 || col === 6),
+                            color: { argb: col === 2 ? 'FF07162C' : 'FF1E293B' }
+                        };
+                    }
+                    sheet.getCell(rIdx, 1).alignment = { vertical: 'middle', horizontal: 'center' };
+                    sheet.getCell(rIdx, 2).alignment = { vertical: 'middle', horizontal: 'center' };
+                    sheet.getCell(rIdx, 3).alignment = { vertical: 'middle', horizontal: 'left', wrapText: true };
+                    sheet.getCell(rIdx, 4).alignment = { vertical: 'middle', horizontal: 'right' };
+                    sheet.getCell(rIdx, 4).numFmt = '¥#,##0';
+                    sheet.getCell(rIdx, 5).alignment = { vertical: 'middle', horizontal: 'center' };
+                    sheet.getCell(rIdx, 5).numFmt = '#,##0';
+                    sheet.getCell(rIdx, 6).alignment = { vertical: 'middle', horizontal: 'right' };
+                    sheet.getCell(rIdx, 6).numFmt = '¥#,##0';
+                });
+
+                // 합계 행
+                const lastItemRow = startRow + orderData.items.length - 1;
+                const totalRowIdx = lastItemRow + 1;
+                const totalQtyNum = Number(String(orderData.totalQty || '0').replace(/[^\d]/g, '')) || 0;
+                const grandTotalNum = Number(String(orderData.grandTotal || '0').replace(/[^\d]/g, '')) || 0;
+
+                sheet.mergeCells(`A${totalRowIdx}:D${totalRowIdx}`);
+                sheet.getCell(`A${totalRowIdx}`).value = '合計金額 (税込)';
+                sheet.getCell(`E${totalRowIdx}`).value = { formula: `SUM(E${startRow}:E${lastItemRow})`, result: totalQtyNum };
+                sheet.getCell(`F${totalRowIdx}`).value = { formula: `SUM(F${startRow}:F${lastItemRow})`, result: grandTotalNum };
+
+                sheet.getRow(totalRowIdx).height = 26;
+                for (let col = 1; col <= 6; col++) {
+                    const c = sheet.getCell(totalRowIdx, col);
+                    c.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFF1F5F9' } };
+                    c.border = {
+                        top: { style: 'medium', color: { argb: 'FF0A192F' } },
+                        left: { style: 'thin', color: { argb: 'FFCBD5E1' } },
+                        bottom: { style: 'thin', color: { argb: 'FFCBD5E1' } },
+                        right: { style: 'thin', color: { argb: 'FFCBD5E1' } }
+                    };
+                }
+                sheet.getCell(`A${totalRowIdx}`).font = { name: 'Meiryo', size: 10.5, bold: true, color: { argb: 'FF07162C' } };
+                sheet.getCell(`A${totalRowIdx}`).alignment = { vertical: 'middle', horizontal: 'right' };
+                sheet.getCell(`E${totalRowIdx}`).font = { name: 'Meiryo', size: 10.5, bold: true, color: { argb: 'FF07162C' } };
+                sheet.getCell(`E${totalRowIdx}`).alignment = { vertical: 'middle', horizontal: 'center' };
+                sheet.getCell(`E${totalRowIdx}`).numFmt = '#,##0';
+                sheet.getCell(`F${totalRowIdx}`).font = { name: 'Meiryo', size: 11, bold: true, color: { argb: 'FFB08D28' } };
+                sheet.getCell(`F${totalRowIdx}`).alignment = { vertical: 'middle', horizontal: 'right' };
+                sheet.getCell(`F${totalRowIdx}`).numFmt = '¥#,##0';
+
+                sheet.getRow(totalRowIdx + 1).height = 10;
+
+                // 비고란 (REMARKS)
+                const remarkHeaderIdx = totalRowIdx + 2;
+                sheet.mergeCells(`A${remarkHeaderIdx}:F${remarkHeaderIdx}`);
+                const rhCell = sheet.getCell(`A${remarkHeaderIdx}`);
+                rhCell.value = '備考・配送先情報 (REMARKS)';
+                rhCell.font = { name: 'Meiryo', size: 10, bold: true, color: { argb: 'FF07162C' } };
+                rhCell.alignment = { vertical: 'middle', horizontal: 'left' };
+                sheet.getRow(remarkHeaderIdx).height = 24;
+                for (let col = 1; col <= 6; col++) {
+                    const c = sheet.getCell(remarkHeaderIdx, col);
+                    c.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFF1F5F9' } };
+                    c.border = thinBorder;
+                }
+
+                const remarkStart = remarkHeaderIdx + 1;
+                const remarkEnd = remarkHeaderIdx + 4;
+                sheet.mergeCells(`A${remarkStart}:F${remarkEnd}`);
+                const rbCell = sheet.getCell(`A${remarkStart}`);
+                rbCell.value = remarksVal;
+                rbCell.font = { name: 'Meiryo', size: 10, color: { argb: 'FF1E293B' } };
+                rbCell.alignment = { vertical: 'top', horizontal: 'left', wrapText: true };
+                for (let r = remarkStart; r <= remarkEnd; r++) {
+                    sheet.getRow(r).height = 22;
+                    for (let col = 1; col <= 6; col++) {
+                        sheet.getCell(r, col).border = thinBorder;
+                    }
+                }
+
+                const buffer = await workbook.xlsx.writeBuffer();
+                const mimeType = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+                const fileName = `${baseName}.xlsx`;
+                const blob = new Blob([buffer], { type: mimeType });
+                return { blob, fileName, mimeType, label: 'Excel (.xlsx)' };
+            }
+
+            // 폴백: 오프라인 등으로 ExcelJS 미로드 시 호환 .xls 생성
+            const rowsHtml = orderData.items.map((it, idx) => {
+                const pNum = Number(String(it.price || '0').replace(/[^\d]/g, '')) || 0;
+                const qNum = Number(String(it.qty || '0').replace(/[^\d]/g, '')) || 0;
+                const sNum = Number(String(it.subtotal || '0').replace(/[^\d]/g, '')) || (pNum * qNum);
+                return '<tr>' +
+                    '<td style="border:1px solid #cbd5e1;text-align:center;padding:6px;">' + (idx + 1) + '<\/td>' +
+                    '<td style="border:1px solid #cbd5e1;text-align:center;font-weight:bold;color:#07162c;padding:6px;">' + escapeHtmlSafe(it.code) + '<\/td>' +
+                    '<td style="border:1px solid #cbd5e1;text-align:left;padding:6px;">' + escapeHtmlSafe(it.name) + '<\/td>' +
+                    '<td style="border:1px solid #cbd5e1;text-align:right;padding:6px;">¥' + pNum.toLocaleString() + '<\/td>' +
+                    '<td style="border:1px solid #cbd5e1;text-align:center;padding:6px;">' + qNum.toLocaleString() + '<\/td>' +
+                    '<td style="border:1px solid #cbd5e1;text-align:right;font-weight:bold;padding:6px;">¥' + sNum.toLocaleString() + '<\/td>' +
+                '<\/tr>';
+            }).join('');
+
+            const totalQtyNum = Number(String(orderData.totalQty || '0').replace(/[^\d]/g, '')) || 0;
+            const grandTotalNum = Number(String(orderData.grandTotal || '0').replace(/[^\d]/g, '')) || 0;
+            const excelHtml = '<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:x="urn:schemas-microsoft-com:office:excel" xmlns="http://www.w3.org/TR/REC-html40">' +
+                '<head><meta charset="UTF-8"><\/head><body>' +
+                '<table style="border-collapse:collapse;font-family:\'Noto Sans JP\',sans-serif;font-size:12px;width:780px;">' +
+                '<tr><td colspan="6" style="background:#0A192F;color:#D4AF37;font-size:16px;font-weight:bold;text-align:center;height:38px;border:1px solid #0A192F;">VIABLE 発注書 (ORDER FORM)<\/td><\/tr>' +
+                '<tr>' +
+                    '<td colspan="2" style="background:#f1f5f9;font-weight:bold;text-align:center;border:1px solid #cbd5e1;padding:6px;">作成日時 (Date)<\/td>' +
+                    '<td style="border:1px solid #cbd5e1;text-align:left;padding:6px;mso-number-format:\'\\@\';">' + escapeHtmlSafe(dateStr) + '<\/td>' +
+                    '<td style="background:#f1f5f9;font-weight:bold;text-align:center;border:1px solid #cbd5e1;padding:6px;">注文日 (Order Date)<\/td>' +
+                    '<td colspan="2" style="border:1px solid #cbd5e1;text-align:left;padding:6px;mso-number-format:\'\\@\';">' + escapeHtmlSafe(orderDateVal) + '<\/td>' +
+                '<\/tr>' +
+                '<tr>' +
+                    '<td colspan="2" style="background:#f1f5f9;font-weight:bold;text-align:center;border:1px solid #cbd5e1;padding:6px;">ご注文者名 (Name)<\/td>' +
+                    '<td style="border:1px solid #cbd5e1;text-align:left;padding:6px;">' + escapeHtmlSafe(customerNameVal) + '<\/td>' +
+                    '<td style="background:#f1f5f9;font-weight:bold;text-align:center;border:1px solid #cbd5e1;padding:6px;">識別コード (ID Code)<\/td>' +
+                    '<td colspan="2" style="border:1px solid #cbd5e1;text-align:left;font-weight:bold;color:#07162c;padding:6px;mso-number-format:\'\\@\';">' + escapeHtmlSafe(customerIdVal) + '<\/td>' +
+                '<\/tr>' +
+                '<tr><td colspan="6" style="height:10px;"><\/td><\/tr>' +
+                '<tr style="background:#0A192F;color:#ffffff;font-weight:bold;text-align:center;height:30px;">' +
+                    '<td style="border:1px solid #cbd5e1;width:55px;">No.<\/td>' +
+                    '<td style="border:1px solid #cbd5e1;width:110px;">コード<\/td>' +
+                    '<td style="border:1px solid #cbd5e1;width:300px;">商品名<\/td>' +
+                    '<td style="border:1px solid #cbd5e1;width:110px;">単価<\/td>' +
+                    '<td style="border:1px solid #cbd5e1;width:80px;">数量<\/td>' +
+                    '<td style="border:1px solid #cbd5e1;width:125px;">小計<\/td>' +
+                '<\/tr>' +
+                rowsHtml +
+                '<tr style="background:#f1f5f9;font-weight:bold;height:30px;">' +
+                    '<td colspan="4" style="border:1px solid #cbd5e1;text-align:right;padding:6px;">合計金額 (税込)<\/td>' +
+                    '<td style="border:1px solid #cbd5e1;text-align:center;padding:6px;">' + totalQtyNum.toLocaleString() + '<\/td>' +
+                    '<td style="border:1px solid #cbd5e1;text-align:right;color:#B08D28;padding:6px;">¥' + grandTotalNum.toLocaleString() + '<\/td>' +
+                '<\/tr>' +
+                '<tr><td colspan="6" style="height:10px;"><\/td><\/tr>' +
+                '<tr><td colspan="6" style="background:#f1f5f9;font-weight:bold;border:1px solid #cbd5e1;padding:6px;">備考 (REMARKS)<\/td><\/tr>' +
+                '<tr><td colspan="6" style="border:1px solid #cbd5e1;padding:10px;vertical-align:top;min-height:80px;">' + escapeHtmlSafe(remarksVal).replace(/\n/g, '<br>') + '<\/td><\/tr>' +
+                '<\/table><\/body><\/html>';
+
+            const mimeType = 'application/vnd.ms-excel';
+            const fileName = `${baseName}.xls`;
+            const blob = new Blob(['\uFEFF' + excelHtml], { type: mimeType + ';charset=utf-8;' });
+            return { blob, fileName, mimeType, label: 'Excel (.xls)' };
+        };
+
+        // 2) A4 발주서 PDF(.pdf) 생성 함수
+        const generateOrderPdfBlob = async (orderData) => {
+            if (!window.html2canvas || !window.jspdf) {
+                throw new Error('PDF 변환 라이브러리를 불러오는 중입니다. 인터넷 연결을 확인 후 다시 시도해 주세요.');
+            }
+
+            const rawDate = orderData.date || new Date().toISOString();
+            const dateStr = rawDate.slice(0, 19).replace('T', ' ');
+            const orderDateVal = orderData.orderDate || dateStr.slice(0, 10);
+            const customerNameVal = orderData.customerName || '-';
+            const customerIdVal = orderData.customerIdCode || '-';
+            const remarksVal = escapeHtmlSafe(orderData.remarks || '-').replace(/\n/g, '<br>');
+
+            const totalRowsCount = Math.max(12, orderData.items.length);
+            let rowsHtml = '';
+            for (let i = 0; i < totalRowsCount; i++) {
+                const it = orderData.items[i];
+                if (it) {
+                    const pNum = Number(String(it.price || '0').replace(/[^\d]/g, '')) || 0;
+                    const qNum = Number(String(it.qty || '0').replace(/[^\d]/g, '')) || 0;
+                    const sNum = Number(String(it.subtotal || '0').replace(/[^\d]/g, '')) || (pNum * qNum);
+                    rowsHtml += '<tr>' +
+                        '<td style="border:1px solid #cbd5e1;text-align:center;padding:7px 4px;color:#475569;">' + (i + 1) + '<\/td>' +
+                        '<td style="border:1px solid #cbd5e1;text-align:center;font-weight:700;color:#07162c;padding:7px 6px;">' + escapeHtmlSafe(it.code) + '<\/td>' +
+                        '<td style="border:1px solid #cbd5e1;text-align:left;padding:7px 8px;color:#0f172a;word-break:break-word;">' + escapeHtmlSafe(it.name) + '<\/td>' +
+                        '<td style="border:1px solid #cbd5e1;text-align:right;padding:7px 8px;color:#1e293b;">¥' + pNum.toLocaleString() + '<\/td>' +
+                        '<td style="border:1px solid #cbd5e1;text-align:center;font-weight:700;padding:7px 6px;color:#0f172a;">' + qNum.toLocaleString() + '<\/td>' +
+                        '<td style="border:1px solid #cbd5e1;text-align:right;font-weight:700;padding:7px 8px;color:#07162c;">¥' + sNum.toLocaleString() + '<\/td>' +
+                    '<\/tr>';
+                } else {
+                    rowsHtml += '<tr>' +
+                        '<td style="border:1px solid #e2e8f0;text-align:center;padding:7px 4px;color:#94a3b8;">' + (i + 1) + '<\/td>' +
+                        '<td style="border:1px solid #e2e8f0;padding:7px 6px;"><\/td>' +
+                        '<td style="border:1px solid #e2e8f0;padding:7px 8px;"><\/td>' +
+                        '<td style="border:1px solid #e2e8f0;padding:7px 8px;"><\/td>' +
+                        '<td style="border:1px solid #e2e8f0;padding:7px 6px;"><\/td>' +
+                        '<td style="border:1px solid #e2e8f0;padding:7px 8px;"><\/td>' +
+                    '<\/tr>';
+                }
+            }
+
+            const totalQtyNum = Number(String(orderData.totalQty || '0').replace(/[^\d]/g, '')) || 0;
+            const grandTotalNum = Number(String(orderData.grandTotal || '0').replace(/[^\d]/g, '')) || 0;
+
+            const renderWrap = document.createElement('div');
+            renderWrap.style.cssText = 'position:fixed;left:-10000px;top:0;width:794px;background:#ffffff;padding:36px 42px;box-sizing:border-box;font-family:"Noto Sans JP",-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;color:#1e293b;z-index:-9999;';
+
+            renderWrap.innerHTML =
+                '<div style="border-bottom:3px solid #0A192F;padding-bottom:12px;margin-bottom:16px;display:flex;justify-content:space-between;align-items:flex-end;">' +
+                    '<div>' +
+                        '<div style="font-size:11px;font-weight:800;color:#D4AF37;letter-spacing:1.5px;margin-bottom:3px;">VIABLE OFFICIAL<\/div>' +
+                        '<div style="font-size:24px;font-weight:800;color:#0A192F;letter-spacing:0.5px;line-height:1.2;">発注書 (ORDER FORM)<\/div>' +
+                    '<\/div>' +
+                    '<div style="font-size:11px;color:#64748b;text-align:right;">作成日時: ' + escapeHtmlSafe(dateStr) + '<\/div>' +
+                '<\/div>' +
+
+                '<table style="width:100%;border-collapse:collapse;margin-bottom:18px;font-size:12px;table-layout:fixed;">' +
+                    '<tr>' +
+                        '<td style="width:18%;background:#f1f5f9;font-weight:700;color:#07162c;padding:9px 10px;border:1px solid #cbd5e1;text-align:center;">注文日<\/td>' +
+                        '<td style="width:32%;background:#ffffff;color:#0f172a;padding:9px 12px;border:1px solid #cbd5e1;text-align:left;font-weight:600;">' + escapeHtmlSafe(orderDateVal) + '<\/td>' +
+                        '<td style="width:18%;background:#f1f5f9;font-weight:700;color:#07162c;padding:9px 10px;border:1px solid #cbd5e1;text-align:center;">識別コード<\/td>' +
+                        '<td style="width:32%;background:#ffffff;color:#07162c;padding:9px 12px;border:1px solid #cbd5e1;text-align:left;font-weight:800;">' + escapeHtmlSafe(customerIdVal) + '<\/td>' +
+                    '<\/tr>' +
+                    '<tr>' +
+                        '<td style="background:#f1f5f9;font-weight:700;color:#07162c;padding:9px 10px;border:1px solid #cbd5e1;text-align:center;">ご注文者名<\/td>' +
+                        '<td colspan="3" style="background:#ffffff;color:#0f172a;padding:9px 12px;border:1px solid #cbd5e1;text-align:left;font-weight:700;">' + escapeHtmlSafe(customerNameVal) + '<\/td>' +
+                    '<\/tr>' +
+                '<\/table>' +
+
+                '<table style="width:100%;border-collapse:collapse;margin-bottom:18px;font-size:12px;table-layout:fixed;">' +
+                    '<thead>' +
+                        '<tr style="background:#0A192F;color:#ffffff;font-weight:700;">' +
+                            '<th style="width:7%;padding:9px 4px;border:1px solid #0A192F;text-align:center;">No.<\/th>' +
+                            '<th style="width:14%;padding:9px 6px;border:1px solid #0A192F;text-align:center;">コード<\/th>' +
+                            '<th style="width:40%;padding:9px 8px;border:1px solid #0A192F;text-align:left;">商品名<\/th>' +
+                            '<th style="width:14%;padding:9px 8px;border:1px solid #0A192F;text-align:right;">単価<\/th>' +
+                            '<th style="width:9%;padding:9px 6px;border:1px solid #0A192F;text-align:center;">数量<\/th>' +
+                            '<th style="width:16%;padding:9px 8px;border:1px solid #0A192F;text-align:right;">小計<\/th>' +
+                        '<\/tr>' +
+                    '<\/thead>' +
+                    '<tbody>' + rowsHtml + '<\/tbody>' +
+                    '<tfoot>' +
+                        '<tr style="background:#f1f5f9;font-weight:800;border-top:2px solid #0A192F;">' +
+                            '<td colspan="4" style="padding:10px 10px;border:1px solid #cbd5e1;text-align:right;color:#07162c;font-size:13px;">合計金額 (税込)<\/td>' +
+                            '<td style="padding:10px 6px;border:1px solid #cbd5e1;text-align:center;color:#07162c;font-size:13px;">' + totalQtyNum.toLocaleString() + '<\/td>' +
+                            '<td style="padding:10px 8px;border:1px solid #cbd5e1;text-align:right;color:#B08D28;font-size:14px;">¥' + grandTotalNum.toLocaleString() + '<\/td>' +
+                        '<\/tr>' +
+                    '<\/tfoot>' +
+                '<\/table>' +
+
+                '<div style="border:1px solid #cbd5e1;border-radius:6px;overflow:hidden;">' +
+                    '<div style="background:#f1f5f9;padding:7px 12px;font-size:11.5px;font-weight:800;color:#07162c;border-bottom:1px solid #cbd5e1;">備考・配送先情報 (REMARKS)<\/div>' +
+                    '<div style="padding:12px;min-height:110px;font-size:12px;line-height:1.55;color:#1e293b;background:#ffffff;word-break:break-all;">' + remarksVal + '<\/div>' +
+                '<\/div>';
+
+            document.body.appendChild(renderWrap);
+
+            try {
+                const canvas = await window.html2canvas(renderWrap, {
+                    scale: 2,
+                    useCORS: true,
+                    backgroundColor: '#ffffff',
+                    logging: false
+                });
+
+                const imgData = canvas.toDataURL('image/jpeg', 0.95);
+                const { jsPDF } = window.jspdf;
+                const pdf = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
+
+                const pageWidth = 210;
+                const pageHeight = 297;
+                const margin = 8;
+                let printW = pageWidth - margin * 2;
+                let printH = (canvas.height * printW) / canvas.width;
+
+                if (printH > pageHeight - margin * 2) {
+                    const ratio = (pageHeight - margin * 2) / printH;
+                    printH = pageHeight - margin * 2;
+                    printW = printW * ratio;
+                }
+
+                const offsetX = (pageWidth - printW) / 2;
+                pdf.addImage(imgData, 'JPEG', offsetX, margin, printW, printH);
+                return pdf.output('blob');
+            } finally {
+                if (renderWrap.parentNode) renderWrap.parentNode.removeChild(renderWrap);
+            }
+        };
+
+        const triggerBlobDownload = (blob, fullFileName) => {
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = fullFileName;
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+            setTimeout(() => URL.revokeObjectURL(url), 1500);
+        };
+
+        // 발주서 파일(PDF, Excel, 텍스트) 단독 저장 버튼
+        window.downloadOrderAttachmentOnly = async (format = 'pdf') => {
+            const orderData = collectOrderFormData();
+            if (!orderData) return;
+
+            const safeName = (orderData.customerName || 'Guest').replace(/[\\/:*?"<>|]/g, '_');
+            const safeId = (orderData.customerIdCode || '').replace(/[\\/:*?"<>|]/g, '_');
+            const baseName = `Order_${orderData.orderDate || new Date().toISOString().slice(0, 10)}_${safeName}${safeId ? '_' + safeId : ''}`;
+
+            const dlBtns = document.querySelectorAll('.js-pdf-dl-btn, .js-excel-dl-btn, .js-txt-dl-btn');
+            dlBtns.forEach(b => b.disabled = true);
+
+            if (format === 'txt') {
+                try {
+                    const textContent = formatOrderDataToText(orderData);
+                    const crlfText = textContent.replace(/\r?\n/g, '\r\n');
+                    const txtBlob = new Blob(['\uFEFF' + crlfText], { type: 'text/plain;charset=utf-8;' });
+                    const txtFileName = `${baseName}.txt`;
+                    triggerBlobDownload(txtBlob, txtFileName);
+                    showUploadModal('success', '발주서 텍스트(.txt) 저장 완료', txtFileName, textContent, '다운로드 폴더에 발주서 텍스트(.txt) 파일이 저장되었습니다.');
+                } catch (err) {
+                    showUploadModal('error', '텍스트 저장 오류', '', '', err.message || '텍스트 파일 생성 중 오류가 발생했습니다.');
+                } finally {
+                    dlBtns.forEach(b => b.disabled = false);
+                }
+            } else if (format === 'excel') {
+                showUploadModal('loading', 'Excel 시트 생성 중...', '', '', '발주서를 Excel(.xlsx) 파일로 생성하고 있습니다.');
+                try {
+                    const excelObj = await generateOrderExcelArtifact(orderData, baseName);
+                    triggerBlobDownload(excelObj.blob, excelObj.fileName);
+                    showUploadModal('success', `발주서 ${excelObj.label} 저장 완료`, excelObj.fileName, formatOrderDataToText(orderData), '다운로드 폴더에 발주서 엑셀 시트 파일이 저장되었습니다.');
+                } catch (err) {
+                    showUploadModal('error', 'Excel 생성 오류', '', '', err.message || 'Excel 시트 생성 중 오류가 발생했습니다.');
+                } finally {
+                    dlBtns.forEach(b => b.disabled = false);
+                }
+            } else {
+                showUploadModal('loading', 'PDF 변환 중...', '', '', '발주서를 A4 PDF 파일로 생성하고 있습니다.');
+                try {
+                    const pdfBlob = await generateOrderPdfBlob(orderData);
+                    const pdfFileName = `${baseName}.pdf`;
+                    triggerBlobDownload(pdfBlob, pdfFileName);
+                    showUploadModal('success', '발주서 PDF(.pdf) 저장 완료', pdfFileName, formatOrderDataToText(orderData), '다운로드 폴더에 발주서 PDF 파일이 저장되었습니다.');
+                } catch (err) {
+                    showUploadModal('error', 'PDF 생성 오류', '', '', err.message || 'PDF 생성 중 오류가 발생했습니다.');
+                } finally {
+                    dlBtns.forEach(b => b.disabled = false);
+                }
+            }
+        };
+
+        // =========================================================
+        // ★ 로컬 전용 GitHub 원클릭 반영 기능 (실제 배포 사이트에서는 완전히 비표시 + 토큰 자동 폐기 방지)
+        // =========================================================
+        const GITHUB_REPO_OWNER = 'pod4834';
+        const GITHUB_REPO_NAME = 'cellvia-price';
+        const GITHUB_TARGET_FILE = 'price.html';
+        const GITHUB_BRANCH = 'main';
+        const GITHUB_TOKEN_STORAGE_KEY = 'CELLVIA_GITHUB_PAT';
+
+        // 실제 배포 도메인(*.github.io 등 모든 원격 호스트)에서는 숨기고, 오직 로컬 환경(127.0.0.1, localhost, file:)에서만 표시
+        const isLocalDevEnvironment = () => {
+            const proto = window.location.protocol;
+            const host = window.location.hostname;
+            if (proto === 'file:') return true;
+            if (host === 'localhost' || host === '127.0.0.1' || host === '::1') return true;
+            return false;
+        };
+
+        const initAdminGithubBarVisibility = () => {
+            const adminBar = document.getElementById('adminGithubDeployBar');
+            if (!adminBar) return;
+            if (isLocalDevEnvironment()) {
+                adminBar.style.display = 'flex';
+            } else {
+                // 실제 배포 사이트에서는 DOM 자체에서 제거하여 노출 가능성을 0%로 차단
+                if (adminBar.parentNode) adminBar.parentNode.removeChild(adminBar);
+            }
+        };
+
+        // 현재 실행 중인 문서의 동적 렌더링 요소를 초기 상태로 정리하여 순수 price.html 소스 코드 추출
+        const extractCleanSourceHTML = () => {
             const cloneDoc = document.documentElement.cloneNode(true);
 
-            const pGrid = cloneDoc.querySelector('#productGrid');
-            if (pGrid) pGrid.innerHTML = '';
+            // 동적으로 채워진 컨테이너 비우기
+            ['#productGrid', '#printCategoryContainer', '#orderTableBody', '#headerCategoryNav', '#uploadModalBody', '#krDaumPostcodeEmbed'].forEach(sel => {
+                const el = cloneDoc.querySelector(sel);
+                if (el) el.innerHTML = '';
+            });
 
             const pPage = cloneDoc.querySelector('#paginationControls');
             if (pPage) {
@@ -2406,14 +2433,11 @@
                 pPage.style.display = 'none';
             }
 
-            const pPrint = cloneDoc.querySelector('#printCategoryContainer');
-            if (pPrint) pPrint.innerHTML = '';
-
-            const oBody = cloneDoc.querySelector('#orderTableBody');
-            if (oBody) oBody.innerHTML = '';
-
-            const hNav = cloneDoc.querySelector('#headerCategoryNav');
-            if (hNav) hNav.innerHTML = '';
+            const jList = cloneDoc.querySelector('#jpZipResultList');
+            if (jList) {
+                jList.innerHTML = '';
+                jList.style.display = 'none';
+            }
 
             const sBar = cloneDoc.querySelector('#screenSidebar');
             if (sBar) {
@@ -2424,30 +2448,43 @@
             const tBtn = cloneDoc.querySelector('#scrollTopBtn');
             if (tBtn) tBtn.removeAttribute('style');
 
-            const cBtn = cloneDoc.querySelector('#githubCodeCommitBtn');
-            if (cBtn) cBtn.style.display = 'none';
+            // 배포본 HTML에는 관리자 바가 기본 숨김 상태로 저장되도록 강제
+            const adminBar = cloneDoc.querySelector('#adminGithubDeployBar');
+            if (adminBar) adminBar.style.display = 'none';
 
-            const uModal = cloneDoc.querySelector('#uploadStatusModal');
-            if (uModal) uModal.classList.remove('active');
+            // 열려 있는 모달 닫기 상태 초기화
+            ['#detailModal', '#uploadStatusModal', '#postcodeSelectorModal'].forEach(sel => {
+                const m = cloneDoc.querySelector(sel);
+                if (m) m.classList.remove('active');
+            });
 
-            const uModalBody = cloneDoc.querySelector('#uploadModalBody');
-            if (uModalBody) uModalBody.innerHTML = '';
+            const detailIframe = cloneDoc.querySelector('#detailIframe');
+            if (detailIframe) detailIframe.setAttribute('src', '');
 
-            const pModal = cloneDoc.querySelector('#postcodeSelectorModal');
-            if (pModal) pModal.classList.remove('active');
+            // 상단 필터 및 카운트 초기 상태 복원
+            const tCount = cloneDoc.querySelector('#totalCount');
+            if (tCount) tCount.innerText = '0';
+            const catTitle = cloneDoc.querySelector('#currentCategoryTitle');
+            if (catTitle) catTitle.innerText = 'ALL PRODUCTS';
 
-            const jList = cloneDoc.querySelector('#jpZipResultList');
-            if (jList) {
-                jList.innerHTML = '';
-                jList.style.display = 'none';
+            const catFilter = cloneDoc.querySelector('#categoryFilter');
+            if (catFilter) {
+                Array.from(catFilter.options).forEach(opt => {
+                    if (opt.value === 'all') opt.setAttribute('selected', '');
+                    else opt.removeAttribute('selected');
+                });
+            }
+            const perPageSel = cloneDoc.querySelector('#itemsPerPageSelect');
+            if (perPageSel) {
+                Array.from(perPageSel.options).forEach(opt => {
+                    if (opt.value === '30') opt.setAttribute('selected', '');
+                    else opt.removeAttribute('selected');
+                });
             }
 
-            const kEmbed = cloneDoc.querySelector('#krDaumPostcodeEmbed');
-            if (kEmbed) kEmbed.innerHTML = '';
-
+            // 발주서 합계 및 입력 필드 초기화
             const tQty = cloneDoc.querySelector('#orderTotalQty');
             if (tQty) tQty.innerText = '0';
-
             const gTotal = cloneDoc.querySelector('#orderGrandTotal');
             if (gTotal) gTotal.innerText = '¥0';
 
@@ -2467,69 +2504,105 @@
             return '<!DOCTYPE html>\n' + cloneDoc.outerHTML;
         };
 
-        window.openCommitCodeModal = () => {
+        const encodeUtf8ToBase64 = (str) => {
+            const bytes = new TextEncoder().encode(str);
+            let binary = '';
+            const chunkSize = 0x8000;
+            for (let i = 0; i < bytes.length; i += chunkSize) {
+                binary += String.fromCharCode.apply(null, bytes.subarray(i, i + chunkSize));
+            }
+            return btoa(binary);
+        };
+
+        // GitHub 토큰(PAT) 설정 모달 (토큰을 코드에 박아두면 GitHub가 자동 폐기하므로 브라우저 localStorage에 안전 보관)
+        window.openGithubTokenConfigModal = (autoPushAfterSave = false) => {
             const modalOverlay = document.getElementById('uploadStatusModal');
             const modalBody = document.getElementById('uploadModalBody');
             if (!modalOverlay || !modalBody) return;
 
-            if (uploadModalTimer) {
-                clearTimeout(uploadModalTimer);
-                uploadModalTimer = null;
-            }
-
-            const nowStr = new Date().toISOString().slice(0, 19).replace('T', ' ');
-            const defaultCommitMsg = `Update price.html (${nowStr})`;
+            let savedToken = '';
+            try { savedToken = localStorage.getItem(GITHUB_TOKEN_STORAGE_KEY) || ''; } catch (e) {}
 
             modalBody.innerHTML = `
-                <h2 style="color:#0A192F;font-size:17px;font-weight:800;margin-bottom:6px;">💻 GitHub 코드 및 커밋 업로드</h2>
-                <p style="font-size:12px;color:#475569;line-height:1.5;margin-bottom:8px;">
-                    현재의 최신 <b>price.html</b> 코드를 GitHub 저장소(<b>pod4834/cellvia-price</b>)에 직접 반영합니다.<br>커밋 메시지(수정 내용)를 입력해 주세요.
+                <h2 style="color:#0A192F;font-size:17px;font-weight:800;margin-bottom:6px;">🔑 GitHub 원클릭 연동 토큰 설정</h2>
+                <p style="font-size:11.5px;color:#475569;line-height:1.55;text-align:left;margin-bottom:8px;">
+                    최초 1회만 GitHub 개인 액세스 토큰(<b>ghp_...</b> 또는 <b>github_pat_...</b>, <code>repo</code> 권한)을 입력해 두시면 브라우저에 안전하게 기억되어 이후에는 <b>버튼 클릭 한 번으로 즉시 반영</b>됩니다.<br>
+                    <span style="color:#64748b;font-size:10.5px;">※ 토큰이 HTML 코드 내부에 포함되지 않으므로 공개 저장소에 올려도 토큰이 만료되지 않습니다.</span>
                 </p>
-                <input type="text" id="githubCommitMsgInput" class="commit-input-box" value="${defaultCommitMsg}" placeholder="커밋 메시지를 입력하세요" />
-                <div style="display:flex;justify-content:center;gap:8px;">
-                    <button type="button" class="upload-modal-confirm-btn" style="background-color:#94a3b8;" onclick="closeUploadModal()">취소</button>
-                    <button type="button" class="upload-modal-confirm-btn" style="background-color:#0A192F;color:#D4AF37;" onclick="uploadCodeToGitHub()">GitHub에 코드 반영하기</button>
+                <input type="password" id="githubPatModalInput" class="commit-input-box" value="${escapeHtmlSafe(savedToken)}" placeholder="ghp_xxxxxxxxxxxxxxxxxxxx" onkeydown="if(event.key==='Enter'){event.preventDefault();saveGithubTokenFromModal(${autoPushAfterSave});}" />
+                <div class="upload-modal-btn-row">
+                    ${savedToken ? `<button type="button" class="upload-modal-copy-btn" style="color:#dc2626;border-color:#fca5a5;" onclick="clearSavedGithubToken()">토큰 삭제</button>` : ''}
+                    <button type="button" class="upload-modal-copy-btn" onclick="closeUploadModal()">취소</button>
+                    <button type="button" class="upload-modal-confirm-btn" onclick="saveGithubTokenFromModal(${autoPushAfterSave})">${autoPushAfterSave ? '저장 후 즉시 반영' : '토큰 저장'}</button>
                 </div>
             `;
-
             modalOverlay.classList.add('active');
             setTimeout(() => {
-                const inputEl = document.getElementById('githubCommitMsgInput');
-                if (inputEl) {
-                    inputEl.focus();
-                    inputEl.select();
-                }
+                const inp = document.getElementById('githubPatModalInput');
+                if (inp) { inp.focus(); inp.select(); }
             }, 50);
         };
 
-        window.uploadCodeToGitHub = async function() {
-            const TOKEN_PART_A = 'ghp_sMIEOxz9576qHMAD';
-            const TOKEN_PART_B = 'XNiIaTzKrEK6tS47etBf';
-            const GITHUB_TOKEN = TOKEN_PART_A + TOKEN_PART_B;
-            const REPO_OWNER = 'pod4834';
-            const REPO_NAME = 'cellvia-price';
-            const TARGET_FILE_PATH = 'price.html';
+        window.clearSavedGithubToken = () => {
+            try { localStorage.removeItem(GITHUB_TOKEN_STORAGE_KEY); } catch (e) {}
+            closeUploadModal();
+        };
 
-            const commitInput = document.getElementById('githubCommitMsgInput');
-            const commitMessage = (commitInput && commitInput.value.trim())
-                ? commitInput.value.trim()
-                : `Update price.html (${new Date().toISOString().slice(0, 19).replace('T', ' ')})`;
+        window.saveGithubTokenFromModal = (autoPushAfterSave) => {
+            const inp = document.getElementById('githubPatModalInput');
+            const tokenVal = (inp?.value || '').trim();
+            if (!tokenVal) {
+                alert('유효한 GitHub 토큰(Personal Access Token)을 입력해 주세요.');
+                if (inp) inp.focus();
+                return;
+            }
+            try { localStorage.setItem(GITHUB_TOKEN_STORAGE_KEY, tokenVal); } catch (e) {}
+            closeUploadModal();
+            if (autoPushAfterSave) {
+                oneClickPushToGitHub();
+            } else {
+                showUploadModal('success', 'GitHub 토큰 저장 완료', `${GITHUB_REPO_OWNER}/${GITHUB_REPO_NAME}`, '', '이제 [GitHub 원클릭 반영] 버튼만 누르면 별도 입력 없이 즉시 커밋·배포됩니다.');
+            }
+        };
 
-            const tokenToUse = localStorage.getItem('CELLVIA_GITHUB_TOKEN') || GITHUB_TOKEN;
-            const codeBtns = document.querySelectorAll('.js-github-code-btn');
-            codeBtns.forEach(btn => btn.disabled = true);
+        // ★ 추가 팝업 없이 클릭 한 번으로 현재 price.html을 GitHub에 즉시 반영
+        window.oneClickPushToGitHub = async () => {
+            if (!isLocalDevEnvironment()) return;
 
-            const rawSourceHTML = getCleanPageSourceHTML();
-            const contentBase64 = btoa(unescape(encodeURIComponent(rawSourceHTML)));
+            let token = '';
+            try { token = (localStorage.getItem(GITHUB_TOKEN_STORAGE_KEY) || '').trim(); } catch (e) {}
 
-            showUploadModal('loading', 'GitHub에 코드 반영 중...', '', '', '최신 price.html 파일과 커밋 내역을 GitHub 서버에 동기화하고 있습니다.');
+            // 아직 저장된 토큰이 없으면 최초 1회 설정창 열기 (저장 즉시 자동 반영 연결)
+            if (!token) {
+                openGithubTokenConfigModal(true);
+                return;
+            }
+
+            const pushBtns = document.querySelectorAll('.js-github-push-btn');
+            pushBtns.forEach(b => b.disabled = true);
+
+            const nowKst = new Date(Date.now() + 9 * 60 * 60 * 1000).toISOString().slice(0, 19).replace('T', ' ');
+            const autoCommitMsg = `Update ${GITHUB_TARGET_FILE} (${nowKst} KST)`;
+
+            showUploadModal(
+                'loading',
+                'GitHub에 원클릭 반영 중...',
+                '',
+                '',
+                `${GITHUB_REPO_OWNER}/${GITHUB_REPO_NAME} 저장소의 ${GITHUB_TARGET_FILE} 파일을 최신 상태로 업데이트하고 있습니다.`
+            );
 
             try {
+                const cleanHtml = extractCleanSourceHTML();
+                const contentBase64 = encodeUtf8ToBase64(cleanHtml);
+                const apiUrl = `https://api.github.com/repos/${GITHUB_REPO_OWNER}/${GITHUB_REPO_NAME}/contents/${GITHUB_TARGET_FILE}`;
+
+                // 1) 기존 파일 SHA 조회
                 let currentSha = null;
-                const getRes = await fetch(`https://api.github.com/repos/${REPO_OWNER}/${REPO_NAME}/contents/${TARGET_FILE_PATH}?ref=main&_t=${Date.now()}`, {
+                const getRes = await fetch(`${apiUrl}?ref=${GITHUB_BRANCH}&_t=${Date.now()}`, {
                     method: 'GET',
                     headers: {
-                        'Authorization': `Bearer ${tokenToUse}`,
+                        'Authorization': `Bearer ${token}`,
                         'Accept': 'application/vnd.github+json'
                     }
                 });
@@ -2537,140 +2610,65 @@
                 if (getRes.ok) {
                     const fileInfo = await getRes.json();
                     currentSha = fileInfo.sha;
+                } else if (getRes.status === 401 || getRes.status === 403) {
+                    const errData = await getRes.json().catch(() => ({}));
+                    throw new Error(`인증 오류 (${getRes.status}): 토큰이 만료되었거나 권한(repo / Contents write)이 부족합니다.\n[⚙️ 토큰 설정] 버튼을 눌러 새 토큰을 등록해 주세요.\n(${errData.message || ''})`);
                 }
 
-                const putBody = {
-                    message: commitMessage,
+                // 2) 원클릭 PUT 커밋 전송
+                const putPayload = {
+                    message: autoCommitMsg,
                     content: contentBase64,
-                    branch: 'main'
+                    branch: GITHUB_BRANCH
                 };
-                if (currentSha) {
-                    putBody.sha = currentSha;
-                }
+                if (currentSha) putPayload.sha = currentSha;
 
-                const putRes = await fetch(`https://api.github.com/repos/${REPO_OWNER}/${REPO_NAME}/contents/${TARGET_FILE_PATH}`, {
+                const putRes = await fetch(apiUrl, {
                     method: 'PUT',
                     headers: {
-                        'Authorization': `Bearer ${tokenToUse}`,
+                        'Authorization': `Bearer ${token}`,
                         'Accept': 'application/vnd.github+json',
                         'Content-Type': 'application/json'
                     },
-                    body: JSON.stringify(putBody)
+                    body: JSON.stringify(putPayload)
                 });
 
-                if (putRes.ok) {
-                    const resultData = await putRes.json();
-                    const commitShaShort = resultData.commit && resultData.commit.sha ? resultData.commit.sha.slice(0, 7) : '완료';
-                    showUploadModal(
-                        'success',
-                        'GitHub 코드 업데이트 완료!',
-                        `${REPO_OWNER}/${REPO_NAME}/${TARGET_FILE_PATH}`,
-                        `커밋 메시지: ${commitMessage}\n커밋 번호: ${commitShaShort}\n반영 주소: https://pod4834.github.io/cellvia-price/price.html`,
-                        'GitHub 저장소에 최신 코드가 정상적으로 커밋되었습니다. (공개 사이트에서는 코드 반영 버튼이 자동으로 숨겨집니다)'
-                    );
-                } else {
+                if (!putRes.ok) {
                     const errJson = await putRes.json().catch(() => ({}));
-                    localStorage.removeItem('CELLVIA_GITHUB_TOKEN');
-                    showUploadModal(
-                        'error',
-                        'GitHub 코드 업데이트 오류',
-                        '',
-                        '',
-                        `상태 코드: ${putRes.status}\n원인: ${errJson.message || '토큰 권한(repo) 확인 필요'}`
-                    );
+                    throw new Error(`업로드 실패 (${putRes.status}): ${errJson.message || '저장소 쓰기 권한을 확인해 주세요.'}`);
                 }
-            } catch (error) {
-                showUploadModal('error', 'GitHub 코드 업데이트 오류', '', '', error.message);
+
+                const resultData = await putRes.json();
+                const commitSha = resultData?.commit?.sha ? resultData.commit.sha.slice(0, 7) : '완료';
+                const livePagesUrl = `https://${GITHUB_REPO_OWNER}.github.io/${GITHUB_REPO_NAME}/${GITHUB_TARGET_FILE}`;
+
+                const summaryText = [
+                    `저장소: ${GITHUB_REPO_OWNER}/${GITHUB_REPO_NAME} (${GITHUB_BRANCH})`,
+                    `반영 파일: ${GITHUB_TARGET_FILE}`,
+                    `커밋 번호: ${commitSha}`,
+                    `커밋 메시지: ${autoCommitMsg}`,
+                    `배포 주소: ${livePagesUrl}`
+                ].join('\n');
+
+                showUploadModal(
+                    'success',
+                    'GitHub 원클릭 반영 완료!',
+                    `${GITHUB_REPO_OWNER}/${GITHUB_REPO_NAME}/${GITHUB_TARGET_FILE}`,
+                    summaryText,
+                    '약 30초~1분 뒤 GitHub Pages 실제 배포 사이트에 자동 반영되며, 실제 배포 주소에서는 관리자 바가 표시되지 않습니다.'
+                );
+            } catch (err) {
+                showUploadModal('error', 'GitHub 반영 오류', '', '', err.message || 'GitHub API 통신 중 오류가 발생했습니다.');
             } finally {
-                codeBtns.forEach(btn => btn.disabled = false);
+                pushBtns.forEach(b => b.disabled = false);
             }
         };
 
-        // =========================================================
-        // 2. 発注書データを Google Drive 特定フォルダへ Google Docs + Spreadsheet 2개 파일로 동시 업로드하는 함수
-        // =========================================================
-        window.uploadOrderToGoogleDrive = async function() {
-            const TARGET_GAS_URL = 'https://script.google.com/macros/s/AKfycbzT_jk4ZlY6iUF7VcHLeEhLt_OPHjIgxRgOF3A3I1iF2Yw4wfoRLUZbmW8HfrFuka8V1g/exec';
-            const DEFAULT_DRIVE_FOLDER_ID = '1F6HGNqrO5jMKYQeMABy2nWTmuCriodbf';
-
-            const orderData = collectOrderFormData();
-            if (!orderData) return;
-
-            const textContent = formatOrderDataToText(orderData);
-            const safeName = (orderData.customerName || 'Guest').replace(/[\\/:*?"<>|]/g, '_');
-            const safeId = (orderData.customerIdCode || '').replace(/[\\/:*?"<>|]/g, '_');
-            const idSuffix = safeId ? `_${safeId}` : '';
-            const docTitle = `Order_${orderData.orderDate || new Date().toISOString().slice(0, 10)}_${safeName}${idSuffix}_${Date.now()}`;
-
-            const payloadStr = JSON.stringify({
-                folderId: DEFAULT_DRIVE_FOLDER_ID,
-                fileName: docTitle,
-                createSheet: true,
-                textContent: textContent,
-                orderData: orderData
-            });
-
-            const gdriveBtns = document.querySelectorAll('.js-gdrive-upload-btn');
-            gdriveBtns.forEach(btn => btn.disabled = true);
-
-            showUploadModal('loading', 'Google Drive 업로드 중...', '', '', 'cellvia-order_JP 폴더에 Google Docs 문서와 스프레드시트 2개 파일을 생성하고 있습니다.');
-
-            const callbackName = 'gasUploadCallback_' + Date.now();
-            const requestUrl = `${TARGET_GAS_URL.trim()}?callback=${callbackName}&payload=${encodeURIComponent(payloadStr)}&_t=${Date.now()}`;
-
-            let isDone = false;
-            const finishUpload = (savedTitle) => {
-                if (isDone) return;
-                isDone = true;
-                gdriveBtns.forEach(btn => btn.disabled = false);
-                showUploadModal(
-                    'success',
-                    'Google Drive 2개 파일 업로드 완료!',
-                    savedTitle || (docTitle + ' (Google Docs & 스프레드시트)'),
-                    textContent,
-                    'cellvia-order_JP 폴더에 문서와 스프레드시트 2개 파일이 정상 저장되었습니다.'
-                );
-            };
-
-            const scriptEl = document.createElement('script');
-            window[callbackName] = function(response) {
-                if (scriptEl.parentNode) scriptEl.parentNode.removeChild(scriptEl);
-                try { delete window[callbackName]; } catch (e) {}
-                if (response && response.status === 'error') {
-                    isDone = true;
-                    gdriveBtns.forEach(btn => btn.disabled = false);
-                    showUploadModal('error', 'Google Drive 업로드 오류', '', '', response.message || '오류가 발생했습니다.');
-                } else {
-                    finishUpload(response && response.fileName ? response.fileName : (docTitle + ' (Google Docs & 스프레드시트)'));
-                }
-            };
-
-            scriptEl.onerror = async function() {
-                if (scriptEl.parentNode) scriptEl.parentNode.removeChild(scriptEl);
-                try { delete window[callbackName]; } catch (e) {}
-                if (isDone) return;
-
-                try {
-                    await fetch(`${TARGET_GAS_URL.trim()}?payload=${encodeURIComponent(payloadStr)}&_b=${Date.now()}`, {
-                        method: 'GET',
-                        mode: 'no-cors',
-                        credentials: 'omit',
-                        cache: 'no-store',
-                        redirect: 'follow'
-                    });
-                } catch (e) {}
-                finishUpload(docTitle + ' (Google Docs & 스프레드시트)');
-            };
-
-            scriptEl.src = requestUrl;
-            document.body.appendChild(scriptEl);
-        };
-
+        // 카테고리 및 화면 렌더링
         const renderScreenSidebar = () => {
             const sidebar = document.getElementById('screenSidebar');
             let sidebarHTML = `<div class="side-tab-brand" onclick="filterCategory('ALL')"><span>VIABLE</span></div>`;
             sidebarHTML += `<div class="side-tab-item active" id="tab-ALL" onclick="filterCategory('ALL')"><span>ALL</span></div>`;
-            
             categories.forEach(cat => {
                 sidebarHTML += `<div class="side-tab-item" id="tab-${cat}" onclick="filterCategory('${cat}')"><span>${cat}</span></div>`;
             });
@@ -2684,7 +2682,6 @@
                 });
                 headerNav.innerHTML = headerNavHTML;
             }
-
             syncViewportPositions();
         };
 
@@ -2743,16 +2740,13 @@
             `;
         };
 
-        // =========================================================
-        // 화면(웹)에서 한 페이지에 최대 14개의 상품만 보여주고 페이지 이동 버튼을 렌더링하는 함수
-        // =========================================================
         window.goToPage = (pageNum) => {
             currentPage = pageNum;
             renderScreenProducts();
             window.scrollToTop();
         };
 
-        const renderPaginationUI = (totalItems, totalPages) => {
+        const renderPaginationUI = (totalItems, totalPages, perPageLabel) => {
             if (!paginationContainer) return;
             if (totalPages <= 1) {
                 paginationContainer.style.display = 'none';
@@ -2761,28 +2755,14 @@
             }
 
             paginationContainer.style.display = 'flex';
-            let html = `
-                <button type="button" class="page-btn" ${currentPage <= 1 ? 'disabled' : ''} onclick="goToPage(${currentPage - 1})">
-                    ◀ 前へ
-                </button>
-            `;
-
+            let html = `<button type="button" class="page-btn" ${currentPage <= 1 ? 'disabled' : ''} onclick="goToPage(${currentPage - 1})">◀ 前へ</button>`;
             for (let p = 1; p <= totalPages; p++) {
-                const activeClass = p === currentPage ? 'active' : '';
-                html += `
-                    <button type="button" class="page-btn ${activeClass}" onclick="goToPage(${p})">
-                        ${p}
-                    </button>
-                `;
+                html += `<button type="button" class="page-btn ${p === currentPage ? 'active' : ''}" onclick="goToPage(${p})">${p}</button>`;
             }
-
             html += `
-                <button type="button" class="page-btn" ${currentPage >= totalPages ? 'disabled' : ''} onclick="goToPage(${currentPage + 1})">
-                    次へ ▶
-                </button>
-                <span class="page-info-badge">(${currentPage} / ${totalPages} ページ · 最大14件表示)</span>
+                <button type="button" class="page-btn" ${currentPage >= totalPages ? 'disabled' : ''} onclick="goToPage(${currentPage + 1})">次へ ▶</button>
+                <span class="page-info-badge">(${currentPage} / ${totalPages} ページ · ${perPageLabel}件表示)</span>
             `;
-
             paginationContainer.innerHTML = html;
         };
 
@@ -2791,7 +2771,6 @@
             if (selectedCategory !== 'ALL') {
                 filtered = filtered.filter(p => p.category.toLowerCase() === selectedCategory.toLowerCase());
             }
-
             const typeVal = filter.value;
             if (typeVal !== 'all') {
                 filtered = filtered.filter(p => p.itemType === typeVal);
@@ -2802,25 +2781,21 @@
         const renderScreenProducts = () => {
             const filtered = getFilteredProducts();
             const totalItems = filtered.length;
-            const totalPages = Math.max(1, Math.ceil(totalItems / MAX_ITEMS_PER_PAGE));
-            if (currentPage > totalPages) {
-                currentPage = totalPages;
-            }
+            const effectivePerPage = screenItemsPerPage === 'ALL' ? Math.max(1, totalItems) : Number(screenItemsPerPage);
+            const totalPages = screenItemsPerPage === 'ALL' ? 1 : Math.max(1, Math.ceil(totalItems / effectivePerPage));
+            if (currentPage > totalPages) currentPage = totalPages;
 
-            const startIdx = (currentPage - 1) * MAX_ITEMS_PER_PAGE;
-            const pageItems = filtered.slice(startIdx, startIdx + MAX_ITEMS_PER_PAGE);
+            const startIdx = (currentPage - 1) * effectivePerPage;
+            const pageItems = screenItemsPerPage === 'ALL' ? filtered : filtered.slice(startIdx, startIdx + effectivePerPage);
 
             count.innerText = totalItems;
             const baseTitle = selectedCategory === 'ALL' ? 'ALL PRODUCTS' : selectedCategory.toUpperCase();
             titleCatText.innerText = totalPages > 1 ? `${baseTitle} - PAGE ${currentPage}/${totalPages}` : baseTitle;
             
             grid.innerHTML = pageItems.map(p => createCardHTML(p, false)).join('');
-            renderPaginationUI(totalItems, totalPages);
+            renderPaginationUI(totalItems, totalPages, screenItemsPerPage === 'ALL' ? '全' : effectivePerPage);
         };
 
-        // =========================================================
-        // ★ 상단 여백과 하단 여백이 정확히 동일하고 푸터 잘림이 없는 7행x2열 테이블 인쇄 페이지 렌더링
-        // =========================================================
         const renderPrintPages = () => {
             const container = document.getElementById('printCategoryContainer');
             container.innerHTML = '';
@@ -2828,7 +2803,7 @@
             const targetProducts = getFilteredProducts();
             if (targetProducts.length === 0) return;
 
-            const itemsPerPage = MAX_ITEMS_PER_PAGE; // 한 페이지당 최대 14개
+            const itemsPerPage = PRINT_ITEMS_PER_PAGE;
             const totalPages = Math.ceil(targetProducts.length / itemsPerPage);
             const headerLabel = selectedCategory === 'ALL' ? 'ALL PRODUCTS' : selectedCategory.toUpperCase();
 
@@ -2836,12 +2811,11 @@
                 const pageProducts = targetProducts.slice(i * itemsPerPage, (i + 1) * itemsPerPage);
                 const pageDiv = document.createElement('div');
                 pageDiv.className = 'print-category-page';
-
                 const pageTitleSuffix = totalPages > 1 ? ` (${i + 1}/${totalPages})` : '';
 
-                // 7행 2열 고정 테이블 생성
                 let tableRowsHTML = '';
-                for (let r = 0; r < 7; r++) {
+                const rowCount = Math.ceil(pageProducts.length / 2);
+                for (let r = 0; r < rowCount; r++) {
                     const leftItem = pageProducts[r * 2];
                     const rightItem = pageProducts[r * 2 + 1];
                     tableRowsHTML += `
@@ -2861,18 +2835,11 @@
                             ※ 本価格表はVIABLEの日本進出先行販売価格表です。<br>大幅な為替変動や当社の事情により、価格が変更される場合がございます。
                         </div>
                     </div>
-
-                    <table class="print-table-14">
-                        <tbody>
-                            ${tableRowsHTML}
-                        </tbody>
-                    </table>
-
+                    <table class="print-table-14"><tbody>${tableRowsHTML}</tbody></table>
                     <footer class="print-footer text-[10px] text-gray-500 leading-relaxed">
                         <p>※ 上記価格には送料が含まれております。複数の商品をご購入される場合でも送料に変更はございませんので、あわせてご確認ください。</p>
                     </footer>
                 `;
-
                 container.appendChild(pageDiv);
             }
         };
@@ -2893,20 +2860,24 @@
             window.scrollToTop();
         });
 
+        if (itemsPerPageSelect) {
+            itemsPerPageSelect.addEventListener('change', () => {
+                const val = itemsPerPageSelect.value;
+                screenItemsPerPage = val === 'ALL' ? 'ALL' : parseInt(val, 10);
+                currentPage = 1;
+                renderScreenProducts();
+                window.scrollToTop();
+            });
+        }
+
         window.openModalFromRow = (element) => {
-            const url = element.dataset.url;
-            const name = element.dataset.name;
-            const category = element.dataset.category;
-            
             loader.style.display = 'flex';
             iframe.style.opacity = '0';
-            iframe.src = url;
-            modalTitle.innerText = name;
-            modalCategory.innerText = category;
-            
+            iframe.src = element.dataset.url;
+            modalTitle.innerText = element.dataset.name;
+            modalCategory.innerText = element.dataset.category;
             modal.classList.add('active');
             document.body.style.overflow = 'hidden';
-            
             setTimeout(() => {
                 document.getElementById('modalContent').classList.remove('scale-95');
                 document.getElementById('modalContent').classList.add('scale-100');
@@ -2916,7 +2887,6 @@
         window.closeModal = () => {
             document.getElementById('modalContent').classList.remove('scale-100');
             document.getElementById('modalContent').classList.add('scale-95');
-            
             setTimeout(() => {
                 modal.classList.remove('active');
                 document.body.style.overflow = '';
@@ -2924,9 +2894,7 @@
             }, 300);
         };
 
-        modal.addEventListener('click', (e) => {
-            if(e.target === modal) closeModal();
-        });
+        modal.addEventListener('click', (e) => { if (e.target === modal) closeModal(); });
 
         const getUrlParameter = (name) => {
             name = name.replace(/[\[]/, '\\[').replace(/[\]]/, '\\]');
@@ -2938,39 +2906,18 @@
         const urlCategory = getUrlParameter('category') || getUrlParameter('cat');
         if (urlCategory) {
             const matchedCat = categories.find(c => c.toLowerCase() === urlCategory.toLowerCase());
-            if (matchedCat) {
-                selectedCategory = matchedCat;
-            } else if (urlCategory.toUpperCase() === 'ALL') {
-                selectedCategory = 'ALL';
-            }
+            if (matchedCat) selectedCategory = matchedCat;
+            else if (urlCategory.toUpperCase() === 'ALL') selectedCategory = 'ALL';
         }
-
-        // 공개 사이트(https://pod4834.github.io)에서는 코드 반영 버튼을 숨기고, 내 PC(file://, localhost, 127.0.0.1)나 ?admin=1 파라미터가 있을 때만 표시
-        const initAdminCodeButtonVisibility = () => {
-            const codeBtn = document.getElementById('githubCodeCommitBtn');
-            if (!codeBtn) return;
-
-            const isLocalEnv = location.protocol === 'file:' ||
-                               location.hostname === 'localhost' ||
-                               location.hostname === '127.0.0.1';
-            const isAdminParam = getUrlParameter('admin') === '1';
-
-            if (isLocalEnv || isAdminParam) {
-                codeBtn.style.display = 'inline-flex';
-            } else {
-                codeBtn.style.display = 'none';
-            }
-        };
 
         renderScreenSidebar();
         initOrderTable();
         updateActiveCategoryUI(selectedCategory);
-
         renderScreenProducts();
         renderPrintPages();
         syncViewportPositions();
         syncPrintMirrors();
-        initAdminCodeButtonVisibility();
+        initAdminGithubBarVisibility();
     </script>
 <!-- Code injected by live-server -->
 <script>
